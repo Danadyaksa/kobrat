@@ -45,7 +45,8 @@ const IrisCarousel = memo(function IrisCarousel({
     isHovered: false,
     rx: 580,
     ry: 185,
-    rz: 230,
+    rz: 130,
+    portraitScale: 1.55,
     burstProgress: isBursting ? 1 : 0,
     singleCardScale: showSingleCard ? 1 : 0,
     featuredIndex: 0,
@@ -81,30 +82,21 @@ const IrisCarousel = memo(function IrisCarousel({
     stateRef.current.isHovered = id !== null;
   }, []);
 
-  // Compute responsive ellipse radii so cards frame the text and NEVER clip top/bottom
+  // Leave room for the header and perspective at both ends of the ellipse.
   useEffect(() => {
     function updateDimensions() {
       const w = window.innerWidth;
       const h = window.innerHeight;
 
-      // Card height: ~170px desktop, ~150px mobile
-      const cardHeight = w < 768 ? 150 : 170;
-      const verticalClearance = 40;
-      const maxAvailableRy = (h - 52 - 50 - cardHeight - verticalClearance) / 2;
-
-      if (w >= 1200) {
-        stateRef.current.rx = Math.min(600, w * 0.41);
-        stateRef.current.ry = Math.max(145, Math.min(195, maxAvailableRy));
-        stateRef.current.rz = 230;
-      } else if (w >= 768) {
-        stateRef.current.rx = Math.min(430, w * 0.42);
-        stateRef.current.ry = Math.max(125, Math.min(175, maxAvailableRy));
-        stateRef.current.rz = 190;
-      } else {
-        stateRef.current.rx = Math.min(195, w * 0.44);
-        stateRef.current.ry = Math.max(110, Math.min(150, maxAvailableRy));
-        stateRef.current.rz = 135;
-      }
+      const card = cardRefs.current[0];
+      if (!card) return;
+      const s = stateRef.current;
+      const height = card.offsetHeight;
+      const width = card.offsetWidth;
+      s.rx = Math.min(780, w * .427, (w - width * 1.13) / 2 - 8);
+      s.ry = Math.min(360, h * .321, (h - height - 88) / 2);
+      s.rz = Math.min(142, h * .158);
+      s.portraitScale = Math.min(w * .52, h * .36, 360) / height;
     }
 
     updateDimensions();
@@ -121,9 +113,14 @@ const IrisCarousel = memo(function IrisCarousel({
 
     if (stateRef.current.singleCardScale >= 1) return;
 
+    if (stateRef.current.prefersReducedMotion) {
+      stateRef.current.singleCardScale = 1;
+      return;
+    }
+
     const tween = gsap.to(stateRef.current, {
       singleCardScale: 1,
-      duration: 0.65,
+      duration: .68,
       ease: "expo.out",
     });
 
@@ -141,10 +138,15 @@ const IrisCarousel = memo(function IrisCarousel({
 
     if (stateRef.current.burstProgress >= 1) return;
 
+    if (stateRef.current.prefersReducedMotion) {
+      stateRef.current.burstProgress = 1;
+      return;
+    }
+
     const tween = gsap.to(stateRef.current, {
       burstProgress: 1,
-      duration: 1.6,
-      ease: "expo.out",
+      duration: 1.17,
+      ease: "none",
     });
 
     return () => {
@@ -232,6 +234,8 @@ const IrisCarousel = memo(function IrisCarousel({
     const numCards = memberList.length || members.length;
     const step = (Math.PI * 2) / numCards;
 
+    const spreadEase = gsap.parseEase("power3.inOut");
+
     function renderLoop(now: number) {
       const dtMs = Math.min(50, Math.max(1, now - lastTime));
       const dtSec = dtMs / 1000;
@@ -241,9 +245,9 @@ const IrisCarousel = memo(function IrisCarousel({
       const s = stateRef.current;
       const burst = s.burstProgress;
       const singleScale = s.singleCardScale;
-      const featIdx = s.featuredIndex;
+      const featIdx = s.featuredIndex % numCards;
 
-      if (burst > 0) {
+      if (burst > 0 && !s.prefersReducedMotion) {
         // Query Lenis scroll velocity or calculate fallback from window.scrollY
         const lenis = getLenis();
         const lenisVel = lenis?.velocity ?? 0;
@@ -317,75 +321,55 @@ const IrisCarousel = memo(function IrisCarousel({
       const ringFade = Math.pow(1 - fadeProgress, 1.65);
 
       const rot = s.currentRot + m * 1.55;
-      const rx = s.rx * burst * (1 + 0.48 * expandEase);
-      const ry = s.ry * burst * (1 - 0.86 * tiltEase);
-      const rz = s.rz * burst * (1 + 0.65 * tiltEase);
-      const orbitLiftY = -vh * 0.17 * tiltEase;
-      const morphScale = 1 - 0.14 * fadeProgress;
+      const rx = s.rx * (1 + .48 * expandEase);
+      const ry = s.ry * (1 - .86 * tiltEase);
+      const rz = s.rz * (1 + .65 * tiltEase);
+      const orbitLiftY = -vh * .17 * tiltEase;
+      const morphScale = 1 - .14 * fadeProgress;
 
       for (let i = 0; i < numCards; i++) {
         const el = cardRefs.current[i];
         if (!el) continue;
 
+        const featured = i === featIdx;
         if (burst === 0) {
-          // Preloader state: only the randomly chosen featured card scales up in center
           el.style.pointerEvents = "none";
-          if (i === featIdx) {
-            const safeScale = Math.max(0.95, singleScale);
-            el.style.transform = `translate3d(-50%, -50%, 0) scale(${safeScale.toFixed(3)})`;
-            el.style.opacity = singleScale > 0.01 ? "1" : "0";
-            el.style.zIndex = "55"; // Visible on top of preloader black veil (z-40)
-          } else {
-            el.style.transform = `translate3d(-50%, -50%, 0) scale(0.95)`;
-            el.style.opacity = "0";
-            el.style.zIndex = "1";
+          el.style.opacity = featured ? String(Math.min(1, singleScale * 2)) : "0";
+          if (featured) {
+            const y = (1 - singleScale) * vh * .48;
+            el.style.transform = 'translate3d(-50%, calc(-50% + ' + y + 'px), 0) scale(' + s.portraitScale + ')';
           }
           continue;
         }
 
-        // Release pointer capture once ring morphs into overhead halo so highlights below is interactive
-        el.style.pointerEvents = m > 0.24 ? "none" : "auto";
-
-        if (ringFade <= 0.002) {
+        el.style.pointerEvents = m > .24 || burst < .93 ? "none" : "auto";
+        if (ringFade <= .002) {
           el.style.opacity = "0";
           continue;
         }
 
-        // Active Burst / 3D Orbital Halo state:
-        const phi = i * step + rot;
-        const targetX = rx * Math.sin(phi);
-        const targetY = ry * Math.cos(phi) + orbitLiftY;
-        const targetZ = rz * Math.cos(phi);
+        // Offset the stack just enough to show its edges before the quick release.
+        const index = (i - featIdx + numCards) % numCards;
+        const t = Math.min(1, Math.max(0, (burst - index / numCards * .09) / .91));
+        const spread = spreadEase(t);
+        const fan = Math.sin(Math.PI * Math.min(1, t / .76));
+        const phi = index * step + Math.PI / 2 - rot;
+        const side = Math.sin(phi);
+        const depth = Math.cos(phi);
+        const norm = (depth + 1) / 2;
+        const stack = featured ? 0 : fan * Math.min(rx * .125, 46);
+        const x = side * rx * spread + stack * Math.sin(index * 2.4);
+        const y = (ry * depth + orbitLiftY) * spread + stack * Math.cos(index * 2.4);
+        const z = rz * depth * spread - index * 3 * (1 - spread);
+        const scale = s.portraitScale * (1 - spread) + (.9 + .1 * norm) * morphScale * spread;
+        const opacity = (featured ? 1 : Math.min(1, t * 12)) * (1 - .53 * (1 - norm) * spread);
+        const rotY = -side * (12 + 20 * tiltEase) * spread;
+        const rotX = tiltEase * (24 + 10 * depth);
+        const rotZ = -side * 11 * tiltEase + (featured ? 0 : Math.sin(index * 2) * fan * 7);
 
-        // Depth calculation
-        const norm = (targetZ + rz) / (2 * (rz || 1));
-        const depthScale = (0.74 + 0.26 * norm) * morphScale;
-        const depthOpacity = (0.45 + 0.55 * norm) * ringFade;
-        const zIndex = Math.round(norm * 100);
-
-        const normX = targetX / (rx || 1);
-        const rotY = -normX * (12 + 20 * tiltEase);
-        const rotX = tiltEase * (24 + 10 * Math.cos(phi));
-        const rotZ = -normX * (11 * tiltEase);
-
-        if (i === featIdx) {
-          // Featured card smoothly interpolates from center (0, 0) into its orbit position
-          const scale = depthScale;
-
-          el.style.transform = `translate3d(calc(-50% + ${targetX.toFixed(2)}px), calc(-50% + ${targetY.toFixed(2)}px), ${targetZ.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-          el.style.opacity = depthOpacity.toFixed(3);
-          el.style.zIndex = zIndex.toString();
-        } else {
-          // The other 7 cards stagger outward from behind the featured card
-          const diff = (i - featIdx + numCards) % numCards;
-          const cardBurst = Math.min(1, Math.max(0, burst * 1.35 - diff * 0.04));
-          const scale = depthScale * cardBurst;
-          const opacity = depthOpacity * cardBurst;
-
-          el.style.transform = `translate3d(calc(-50% + ${targetX.toFixed(2)}px), calc(-50% + ${targetY.toFixed(2)}px), ${targetZ.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-          el.style.opacity = opacity.toFixed(3);
-          el.style.zIndex = zIndex.toString();
-        }
+        el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${y.toFixed(2)}px), ${z.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+        el.style.opacity = (opacity * ringFade).toFixed(3);
+        el.style.zIndex = String(Math.round(100 + z));
       }
 
       animId = requestAnimationFrame(renderLoop);
@@ -398,7 +382,8 @@ const IrisCarousel = memo(function IrisCarousel({
   return (
     <div
       ref={containerRef}
-      className="absolute inset-0 flex items-center justify-center pointer-events-none perspective-1200 overflow-visible -translate-y-5 md:-translate-y-7 select-none touch-pan-y"
+      inert={!isBursting}
+      className="absolute inset-0 flex items-center justify-center pointer-events-none perspective-1200 overflow-visible select-none touch-pan-y"
     >
       <div
         ref={trackRef}
@@ -422,7 +407,7 @@ const IrisCarousel = memo(function IrisCarousel({
                 e.stopPropagation();
               }
             }}
-            className="absolute left-1/2 top-1/2 w-[120px] h-[160px] md:w-[130px] md:h-[172px] pointer-events-auto touch-pan-y will-change-transform select-none cursor-pointer block focus:outline-none"
+            className="absolute left-1/2 top-1/2 aspect-[3/4] h-[min(26vw,21dvh,184px)] pointer-events-auto touch-pan-y will-change-transform select-none cursor-pointer block focus:outline-none"
             style={{
               transform: "translate3d(-50%, -50%, 0) scale(0.95)",
               opacity: 0,

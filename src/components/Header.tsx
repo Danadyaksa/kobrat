@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import Image from "next/image";
 import TransitionLink from "./TransitionLink";
 
 interface HeaderProps {
@@ -45,8 +44,9 @@ function RollingWordmark({ text }: { text: string }) {
 export default function Header({ introComplete = true }: HeaderProps) {
   const [time, setTime] = useState<string>("--:--");
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const pathname = usePathname();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const mobileMenuOpen = menuPath === pathname;
 
   useEffect(() => {
     function updateClock() {
@@ -73,18 +73,14 @@ export default function Header({ introComplete = true }: HeaderProps) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close mobile menu on route change
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
-
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-[70] transition-[opacity,background-color] duration-300 pointer-events-none ${
+      inert={!introComplete}
+      className={`fixed top-0 inset-x-0 z-[70] transition-[background-color] duration-300 pointer-events-none ${
         introComplete ? "opacity-100 pointer-events-auto" : "opacity-0"
       } ${isScrolled || mobileMenuOpen ? "bg-white/95 backdrop-blur-md border-b border-black/5" : "bg-transparent"}`}
     >
-      <div className="h-[52px] px-4 sm:px-[3vw] grid grid-cols-3 items-center pointer-events-auto">
+      <div className="headerRow h-[52px] px-4 sm:px-[3vw] grid grid-cols-3 items-center pointer-events-auto">
         {/* Left: Local Time */}
         <div className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.04em] text-[#767676] flex items-center gap-2 select-none">
           <time className="text-[#767676]">{time}</time>
@@ -135,7 +131,7 @@ export default function Header({ introComplete = true }: HeaderProps) {
           {/* Mobile Hamburger Button */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            onClick={() => setMenuPath(mobileMenuOpen ? null : pathname)}
             aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
             aria-expanded={mobileMenuOpen}
             className="md:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5 rounded-[6px] hover:bg-black/5 active:bg-black/10 transition-colors cursor-pointer text-[#0c0c0c]"
@@ -159,7 +155,7 @@ export default function Header({ introComplete = true }: HeaderProps) {
         <div className="md:hidden w-full bg-white/98 backdrop-blur-xl border-b border-black/10 px-6 py-6 flex flex-col gap-4 pointer-events-auto shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
           <TransitionLink
             href="/"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => setMenuPath(null)}
             className={`font-mono text-[14px] uppercase tracking-[0.06em] py-2 border-b border-black/5 flex items-center justify-between ${
               pathname === "/" ? "text-[#0c0c0c] font-bold" : "text-[#71717a]"
             }`}
@@ -170,7 +166,7 @@ export default function Header({ introComplete = true }: HeaderProps) {
 
           <TransitionLink
             href="/members"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => setMenuPath(null)}
             className={`font-mono text-[14px] uppercase tracking-[0.06em] py-2 border-b border-black/5 flex items-center justify-between ${
               pathname === "/members" ? "text-[#0c0c0c] font-bold" : "text-[#71717a]"
             }`}
@@ -181,7 +177,7 @@ export default function Header({ introComplete = true }: HeaderProps) {
 
           <TransitionLink
             href="/gallery"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => setMenuPath(null)}
             className={`font-mono text-[14px] uppercase tracking-[0.06em] py-2 flex items-center justify-between ${
               pathname === "/gallery" ? "text-[#0c0c0c] font-bold" : "text-[#71717a]"
             }`}

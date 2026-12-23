@@ -158,12 +158,20 @@ export default function CustomCursor({ isDark = false }: CustomCursorProps) {
       setCursorKind("default");
     };
 
+    // A lightbox can cover a hovered card without the mouse moving.
+    const refreshTarget = (event: PointerEvent) => {
+      if (currentCardRef.current && !currentCardRef.current.contains(event.target as Node)) {
+        handlePointerMove(event);
+      }
+    };
+    window.addEventListener("pointerover", refreshTarget, { passive: true });
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
     window.addEventListener("pointerdown", handlePointerDown, { passive: true });
     window.addEventListener("pointerup", handlePointerUp, { passive: true });
     document.documentElement.addEventListener("pointerleave", handlePointerLeave);
 
     return () => {
+      window.removeEventListener("pointerover", refreshTarget);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointerup", handlePointerUp);

@@ -1,520 +1,297 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { motion, AnimatePresence, useSpring } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useSpring } from "motion/react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, LayoutGrid, List, X } from "lucide-react";
+import SiteFooter from "@/components/SiteFooter";
 import Header from "@/components/Header";
 import TransitionLink from "@/components/TransitionLink";
-import { Moment, moments as staticMoments } from "@/data/moments";
-import {
-  members as staticMembers,
-  findMemberBySlug,
-  getMemberSlug,
-} from "@/data/members";
+import { getLenis } from "@/components/SmoothScroll";
+import { type Moment, moments as staticMoments } from "@/data/moments";
+import { members, findMemberBySlug, getMemberSlug } from "@/data/members";
+import "./gallery.css";
 
-const CATEGORIES = [
-  "ALL",
-  "STUDIO",
-  "ROOFTOP",
-  "ON THE ROAD",
-  "AFTER HOURS",
-  "ANALOG",
-] as const;
+const ease = [.2, .8, .2, 1] as const;
+const tilts = [-2.1, 1.55, -1.25, 1.9, -.85, 1.35];
+const twoDigits = (n: number) => String(n).padStart(2, "0");
 
-export default function GalleryPage() {
-  const [momentsList, setMomentsList] = useState<Moment[]>(staticMoments);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"3col" | "index">("3col");
-  const [hoveredMoment, setHoveredMoment] = useState<Moment | null>(null);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+function details(moment: Moment) {
+  return [moment.location?.split("//")[0].trim(), moment.date?.trim() || moment.year]
+    .filter(Boolean).join("  ·  ");
+}
 
-  // Smooth spring coordinates for the floating preview in Index mode
-  const springX = useSpring(0, { stiffness: 180, damping: 22, mass: 0.4 });
-  const springY = useSpring(0, { stiffness: 180, damping: 22, mass: 0.4 });
+type EntryProps = { moment: Moment; index: number; open: () => void };
 
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchMoments() {
-      try {
-        setLoadError(null);
-        const res = await fetch("/api/moments", { cache: "no-store" });
-        if (!res.ok) {
-          throw new Error("Could not load latest gallery moments.");
-        }
-        const data = await res.json();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setMomentsList(data);
-        }
-      } catch (err) {
-        console.error("Error fetching moments:", err);
-        if (isMounted && momentsList.length === 0) {
-          setLoadError(
-            "Could not load archive from server. Showing local rolls."
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-    fetchMoments();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+function PhotoPrint({ moment, index, open }: EntryProps) {
+  const reduced = useReducedMotion();
+  const pitch = useSpring(0, { stiffness: 165, damping: 20 });
+  const yaw = useSpring(0, { stiffness: 165, damping: 20 });
 
-  const filteredMoments = momentsList;
-
-  // Keyboard navigation for Lightbox (Escape, Left, Right)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (lightboxIndex === null) return;
-      if (e.key === "Escape") {
-        setLightboxIndex(null);
-      } else if (e.key === "ArrowRight") {
-        setLightboxIndex((prev) =>
-          prev !== null ? (prev + 1) % filteredMoments.length : null
-        );
-      } else if (e.key === "ArrowLeft") {
-        setLightboxIndex((prev) =>
-          prev !== null
-            ? (prev - 1 + filteredMoments.length) % filteredMoments.length
-            : null
-        );
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [lightboxIndex, filteredMoments.length]);
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    springX.set(e.clientX + 28);
-    springY.set(e.clientY - 130);
-  };
-
-  const formatLocation = (loc: string, date?: string) => {
-    const cleanLoc = (loc || "").split("//")[0].trim();
-    if (date && date.trim()) {
-      return cleanLoc ? `${cleanLoc} · ${date.trim()}` : date.trim();
-    }
-    return cleanLoc;
-  };
-
-  const activeLightboxMoment =
-    lightboxIndex !== null ? filteredMoments[lightboxIndex] : null;
+  function tilt(event: React.PointerEvent<HTMLElement>) {
+    if (reduced || event.pointerType !== "mouse") return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    pitch.set((.5 - (event.clientY - rect.top) / rect.height) * 7);
+    yaw.set(((event.clientX - rect.left) / rect.width - .5) * 8);
+  }
 
   return (
-    <div
-      onMouseMove={viewMode === "index" ? handleMouseMove : undefined}
-      className="relative min-h-dvh bg-white text-[#0c0c0c] flex flex-col selection:bg-[#0c0c0c] selection:text-white cursor-default"
+    <motion.article
+      className="gallerySlot"
+      onPointerMove={tilt}
+      onPointerLeave={() => { pitch.set(0); yaw.set(0); }}
+      initial={reduced ? false : { opacity: 0, y: -18, scale: 1.045 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true }}
+      transition={{ duration: .52, ease, delay: (index % 3) * .085 }}
     >
-      {/* Top Navigation */}
-      <Header introComplete={true} />
+      <motion.button
+        type="button"
+        onClick={open}
+        aria-label={`Open ${moment.title}`}
+        aria-haspopup="dialog"
+        data-cursor="VIEW"
+        className="galleryPrint"
+        style={{ rotateX: pitch, rotateY: yaw }}
+        animate={{ rotate: reduced ? 0 : tilts[index % tilts.length], y: 0 }}
+        whileHover={reduced ? undefined : { rotate: 0, y: -7 }}
+        whileFocus={reduced ? undefined : { rotate: 0, y: -5 }}
+        whileTap={reduced ? undefined : { scale: .985 }}
+        transition={{ type: "spring", stiffness: 195, damping: 22 }}
+      >
+        <motion.span
+          className="galleryPhoto"
+          layoutId={reduced ? undefined : "print-" + moment.id}
+          transition={{ duration: .46, ease }}
+        >
+          <Image src={moment.image} alt={moment.title} fill
+            loading={index < 3 ? "eager" : "lazy"}
+            sizes="(max-width: 659px) 92vw, (max-width: 1049px) 45vw, 350px"
+            className="object-cover" />
+        </motion.span>
+        <span className="galleryCaption">
+          <span className="galleryTitle">{moment.title}</span>
+          <ArrowUpRight size={19} strokeWidth={1.6} aria-hidden />
+        </span>
+        <span className="galleryImprint">
+          <span>{details(moment)}</span>
+          <span className="galleryNumber">{twoDigits(index + 1)}</span>
+        </span>
+      </motion.button>
+    </motion.article>
+  );
+}
 
-      <main className="flex-1 w-full pt-[116px] sm:pt-[148px] pb-20 sm:pb-24 px-3.5 sm:px-[3vw]">
-        <div className="max-w-[1440px] mx-auto">
-          {/* ─── Editorial Masthead ─── */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-end pb-8 sm:pb-12">
-            <div className="lg:col-span-7 pt-2 sm:pt-4">
-              <h1
-                style={{ fontFamily: "var(--font-wordmark)" }}
-                className="text-[clamp(38px,5.4vw,80px)] lowercase text-[#0c0c0c] leading-[1.15] tracking-[-0.02em]"
-              >
-                collective archive
-              </h1>
-            </div>
+function PhotoIndex({ photos, open }: { photos: Moment[]; open: (index: number) => void }) {
+  const reduced = useReducedMotion();
+  const [preview, setPreview] = useState<Moment | null>(null);
+  const x = useSpring(0, { stiffness: 200, damping: 25, mass: .45 });
+  const y = useSpring(0, { stiffness: 200, damping: 25, mass: .45 });
 
-            <div className="lg:col-span-5 flex flex-col justify-end">
-              <p className="text-[14px] sm:text-[16px] text-[#52525b] leading-[1.5] max-w-[42ch]">
-                Raw rolls, late-night drift, and unscripted frames from the circle.
-              </p>
-            </div>
-          </div>
+  function follow(event: React.PointerEvent, photo: Moment) {
+    if (reduced || event.pointerType !== "mouse" || window.innerWidth < 1024) return;
+    const left = event.clientX + 380 < window.innerWidth ? event.clientX + 26 : event.clientX - 362;
+    const top = Math.max(62, Math.min(event.clientY - 100, window.innerHeight - 225));
+    if (!preview) {
+      x.jump(left);
+      y.jump(top);
+    } else {
+      x.set(left);
+      y.set(top);
+    }
+    setPreview(photo);
+  }
 
-          {/* ─── Filter & Column Switcher Bar ─── */}
-          <div className="flex items-center justify-between gap-4 py-3 mb-8 sm:mb-10 bg-[#f4f5f7] px-4 sm:px-5 rounded-[6px]">
-            {/* Archive Frame Count (breathing green dot removed) */}
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.06em] text-[#0c0c0c]">
-              <span>ARCHIVE FRAMES ({momentsList.length})</span>
-            </div>
-
-            {/* Grid Column & Index Switcher with Minimalist Icons */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("3col")}
-                title="Grid view (3 kolom)"
-                aria-label="Grid view (3 kolom)"
-                className={`h-[34px] w-[36px] flex items-center justify-center rounded-[4px] transition-all cursor-pointer ${
-                  viewMode === "3col"
-                    ? "bg-[#0c0c0c] text-white shadow-sm"
-                    : "bg-white text-[#71717a] hover:text-[#0c0c0c] hover:bg-[#e4e6eb]"
-                }`}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-                  <rect x="1" y="1" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="6.25" y="1" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="11.5" y="1" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="1" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="6.25" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="11.5" y="6.25" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="1" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="6.25" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                  <rect x="11.5" y="11.5" width="3.5" height="3.5" rx="0.5" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setViewMode("index")}
-                title="List view (arsip index)"
-                aria-label="List view (arsip index)"
-                className={`h-[34px] w-[36px] flex items-center justify-center rounded-[4px] transition-all cursor-pointer ${
-                  viewMode === "index"
-                    ? "bg-[#0c0c0c] text-white shadow-sm"
-                    : "bg-white text-[#71717a] hover:text-[#0c0c0c] hover:bg-[#e4e6eb]"
-                }`}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-                  <rect x="1.5" y="2" width="13" height="2.2" rx="0.6" />
-                  <rect x="1.5" y="6.9" width="13" height="2.2" rx="0.6" />
-                  <rect x="1.5" y="11.8" width="13" height="2.2" rx="0.6" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          {/* ─── State Handling: Error / Loading / Empty ─── */}
-          {loadError && (
-            <div className="mb-10 p-5 bg-[#fef2f2] text-[#991b1b] flex items-center justify-between gap-4">
-              <p className="text-[14px]">{loadError}</p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-[#991b1b] text-white text-[12px] cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {isLoading && momentsList.length === 0 ? (
-            <div className="py-32 text-center">
-              <p className="text-[16px] text-[#767676]">
-                Loading documentary frames from archive...
-              </p>
-            </div>
-          ) : filteredMoments.length === 0 ? (
-            <div className="py-28 px-6 bg-[#f4f5f7] text-center space-y-4">
-              <h2
-                style={{ fontFamily: "var(--font-wordmark)" }}
-                className="text-[36px] lowercase text-[#0c0c0c]"
-              >
-                no frames found
-              </h2>
-              <p className="text-[15px] text-[#52525b] max-w-md mx-auto">
-                Belum ada foto yang tersimpan di dalam arsip galeri.
-              </p>
-            </div>
-          ) : viewMode !== "index" ? (
-            /* ═══════════════════════════════════════════════════════════════════ */
-            /* MODE 1: FRAMELESS AWWWARDS CONTACT SHEET (2 COLS MOBILE, 3 COLS DESKTOP) */
-            /* ═══════════════════════════════════════════════════════════════════ */
-            <div className="group/grid grid gap-x-3.5 sm:gap-x-6 lg:gap-x-8 gap-y-7 sm:gap-y-11 lg:gap-y-14 grid-cols-2 lg:grid-cols-3">
-              {filteredMoments.map((moment, idx) => (
-                <motion.article
-                  key={moment.id}
-                  layout
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "-50px" }}
-                  transition={{
-                    duration: 0.45,
-                    delay: (idx % 3) * 0.06,
-                    ease: [0.23, 1, 0.32, 1],
-                  }}
-                  className="group flex flex-col justify-between transition-opacity duration-300 group-hover/grid:opacity-45 hover:!opacity-100"
-                >
-                  <div>
-                    {/* Top Frame Caption: Location & Date only (no category, no hardcoded year) */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[9.5px] sm:text-[11px] font-mono uppercase tracking-[0.04em] text-[#767676] mb-1.5 sm:mb-2">
-                      <span className="text-[#0c0c0c] font-medium truncate">
-                        {formatLocation(moment.location)}
-                      </span>
-                      {moment.date && moment.date.trim() ? (
-                        <span className="text-[#767676] shrink-0">
-                          {moment.date.trim()}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {/* Landscape 16:9 Contact Frame (Zero Crop) */}
-                    <div
-                      onClick={() => setLightboxIndex(idx)}
-                      data-cursor="VIEW"
-                      className="relative w-full aspect-[16/9] bg-[#111] overflow-hidden cursor-pointer mb-2.5 sm:mb-3.5 rounded-[2px]"
-                    >
-                      <Image
-                        src={moment.image}
-                        alt={moment.title}
-                        fill
-                        priority={idx < 3}
-                        sizes="(max-width: 1024px) 50vw, 33vw"
-                        className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                      />
-                    </div>
-
-                    <div className="flex items-baseline justify-between gap-2 sm:gap-3">
-                      <h2
-                        onClick={() => setLightboxIndex(idx)}
-                        style={{ fontFamily: "var(--font-wordmark)" }}
-                        className="text-[clamp(17px,2.4vw,34px)] lowercase text-[#0c0c0c] leading-[1.24] cursor-pointer truncate"
-                      >
-                        {moment.title}
-                      </h2>
-
-                      <button
-                        type="button"
-                        onClick={() => setLightboxIndex(idx)}
-                        className="text-[10px] sm:text-[12px] text-[#767676] group-hover:text-[#0c0c0c] underline underline-offset-4 cursor-pointer shrink-0"
-                      >
-                        Inspect
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Dynamic Member Tags (Filtered to Real Members Only) */}
-                  {moment.members && moment.members.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-2 sm:mt-3">
-                      {moment.members
-                        .filter((slug) => Boolean(findMemberBySlug(staticMembers, slug)))
-                        .map((slug) => {
-                          const member = findMemberBySlug(staticMembers, slug);
-                          const targetSlug = member ? getMemberSlug(member) : slug.toLowerCase();
-                          const label = member ? (member.nickname || member.name) : slug;
-
-                          return (
-                            <TransitionLink
-                              key={slug}
-                              href={`/${targetSlug}`}
-                              className="px-1.5 sm:px-2 py-0.5 bg-[#f4f5f7] hover:bg-[#0c0c0c] hover:text-white text-[9.5px] sm:text-[11px] font-mono text-[#52525b] uppercase transition-colors rounded-[2px]"
-                            >
-                              {label}
-                            </TransitionLink>
-                          );
-                        })}
-                    </div>
-                  )}
-                </motion.article>
-              ))}
-            </div>
-          ) : (
-            /* ═══════════════════════════════════════════════════════════════════ */
-            /* MODE 2: INTERACTIVE TYPOGRAPHIC ARCHIVE INDEX                       */
-            /* ═══════════════════════════════════════════════════════════════════ */
-            <div
-              onMouseLeave={() => setHoveredMoment(null)}
-              className="relative"
-            >
-              <div className="flex flex-col">
-                {filteredMoments.map((moment, idx) => (
-                  <div
-                    key={moment.id}
-                    onMouseEnter={() => setHoveredMoment(moment)}
-                    onClick={() => setLightboxIndex(idx)}
-                    data-cursor="INSPECT"
-                    className="group py-6 px-5 even:bg-[#f4f5f7] hover:bg-[#0c0c0c] hover:text-white transition-colors duration-200 flex flex-col md:flex-row md:items-baseline justify-between gap-4 cursor-pointer"
-                  >
-                    <div className="flex items-baseline gap-6">
-                      <h2
-                        style={{ fontFamily: "var(--font-wordmark)" }}
-                        className="text-[clamp(28px,4vw,52px)] lowercase leading-[1.08]"
-                      >
-                        {moment.title}
-                      </h2>
-                    </div>
-
-                    <div className="flex items-center gap-8 text-[13px] font-mono uppercase text-[#52525b] group-hover:text-white/80">
-                      <span>{formatLocation(moment.location, moment.date)}</span>
-                      <span className="underline">Inspect</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Floating Spring-Driven Image Preview on Desktop Hover */}
-              <AnimatePresence>
-                {hoveredMoment && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.94 }}
-                    transition={{ duration: 0.18 }}
-                    style={{
-                      x: springX,
-                      y: springY,
-                    }}
-                    className="pointer-events-none fixed top-0 left-0 z-[80] hidden lg:block w-[420px] aspect-[16/9] bg-[#111] p-1.5 overflow-hidden"
-                  >
-                    <Image
-                      src={hoveredMoment.image}
-                      alt={hoveredMoment.title}
-                      fill
-                      sizes="420px"
-                      className="object-cover object-center"
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* ─── Designed Footer Close (Full-width Wordmark Return) ─── */}
-      <footer className="w-full bg-[#f4f5f7] px-4 sm:px-[3vw] py-10 sm:py-16">
-        <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row items-start md:items-end justify-between gap-6 sm:gap-8">
-          <div>
-            <TransitionLink
-              href="/"
-              style={{ fontFamily: "var(--font-wordmark)" }}
-              className="text-[clamp(42px,9vw,112px)] lowercase text-[#0c0c0c] leading-[1.12] inline-block hover:opacity-70 transition-opacity"
-            >
-              kobrat
-            </TransitionLink>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-[13px] sm:text-[14px] text-[#0c0c0c]">
-            <TransitionLink href="/" className="underline hover:opacity-65">
-              Back to home
-            </TransitionLink>
-            <TransitionLink
-              href="/members"
-              className="underline hover:opacity-65"
-            >
-              Collective members
-            </TransitionLink>
-          </div>
-        </div>
-      </footer>
-
-      {/* ─── Fullscreen Lightbox with Prev / Next Stepping ─── */}
+  return (
+    <div className="galleryIndex" onPointerLeave={() => setPreview(null)}>
+      {photos.map((photo, i) => (
+        <button key={photo.id} type="button" className="galleryRow" data-cursor="VIEW"
+          aria-haspopup="dialog" onPointerMove={event => follow(event, photo)}
+          onClick={() => { setPreview(null); open(i); }}>
+          <span className="galleryNumber">{twoDigits(i + 1)}</span>
+          <span className="galleryTitle">{photo.title}</span>
+          <span className="galleryMeta">{details(photo)}</span>
+          <ArrowUpRight size={21} strokeWidth={1.5} aria-hidden />
+        </button>
+      ))}
       <AnimatePresence>
-        {activeLightboxMoment && lightboxIndex !== null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="fixed inset-0 z-[999] bg-[#0c0c0c]/95 flex flex-col justify-between p-4 md:p-8 select-none text-white"
-          >
-            {/* Top Bar */}
-            <div className="flex items-center justify-between w-full z-10 text-[13px]">
-              <div className="flex items-baseline gap-4">
-                <span
-                  style={{ fontFamily: "var(--font-wordmark)" }}
-                  className="text-[26px] lowercase text-white leading-none"
-                >
-                  {activeLightboxMoment.title}
-                </span>
-                <span className="text-white/50">
-                  {lightboxIndex + 1} of {filteredMoments.length}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIndex(
-                      (lightboxIndex - 1 + filteredMoments.length) %
-                        filteredMoments.length
-                    )
-                  }
-                  className="px-3.5 py-2 bg-white/10 hover:bg-white hover:text-[#0c0c0c] transition-colors text-[12px] cursor-pointer active:scale-[0.97]"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIndex(
-                      (lightboxIndex + 1) % filteredMoments.length
-                    )
-                  }
-                  className="px-3.5 py-2 bg-white/10 hover:bg-white hover:text-[#0c0c0c] transition-colors text-[12px] cursor-pointer active:scale-[0.97]"
-                >
-                  Next
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(null)}
-                  className="ml-2 px-4 py-2 bg-white text-[#0c0c0c] hover:bg-white/85 transition-colors text-[12px] font-medium cursor-pointer active:scale-[0.97]"
-                >
-                  Close (Esc)
-                </button>
-              </div>
-            </div>
-
-            {/* Center High-Res Frame */}
-            <div
-              onClick={() => setLightboxIndex(null)}
-              className="relative flex-1 w-full max-h-[76vh] flex items-center justify-center my-4 cursor-pointer"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="relative w-full h-full max-w-6xl overflow-hidden"
-              >
-                <Image
-                  src={activeLightboxMoment.image}
-                  alt={activeLightboxMoment.title}
-                  fill
-                  sizes="100vw"
-                  className="object-contain"
-                  priority
-                />
-              </div>
-            </div>
-
-            {/* Bottom Story & Members */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full z-10 text-[13px] text-white/75">
-              <div className="space-y-1 max-w-2xl">
-                <p className="text-white/90">
-                  {activeLightboxMoment.description}
-                </p>
-                <p className="text-white/50 text-[12px]">
-                  {formatLocation(
-                    activeLightboxMoment.location,
-                    activeLightboxMoment.date
-                  )}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {activeLightboxMoment.members
-                  .filter((slug) => Boolean(findMemberBySlug(staticMembers, slug)))
-                  .map((slug) => {
-                    const member = findMemberBySlug(staticMembers, slug);
-                    const targetSlug = member ? getMemberSlug(member) : slug.toLowerCase();
-                    const label = member ? (member.nickname || member.name) : slug;
-
-                    return (
-                      <TransitionLink
-                        key={slug}
-                        href={`/${targetSlug}`}
-                        className="px-3 py-1 bg-white/10 hover:bg-white hover:text-[#0c0c0c] transition-colors text-white text-[12px] capitalize"
-                      >
-                        {label}
-                      </TransitionLink>
-                    );
-                  })}
-              </div>
+        {preview && (
+          <motion.div className="galleryPreview" style={{ x, y, rotate: -3 }}
+            initial={{ opacity: 0, scale: .95 }} animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: .95 }} transition={{ duration: .16 }}>
+            <div className="galleryPhoto">
+              <Image src={preview.image} alt="" fill sizes="340px" className="object-cover" />
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function Viewer({ photos, start, grid, close }: {
+  photos: Moment[]; start: number; grid: boolean; close: () => void;
+}) {
+  const [index, setIndex] = useState(start);
+  const reduced = useReducedMotion();
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const photo = photos[index];
+  const step = (delta: number) => setIndex(i => (i + delta + photos.length) % photos.length);
+
+  useEffect(() => {
+    const lenis = getLenis();
+    const oldOverflow = document.documentElement.style.overflow;
+    lenis?.stop();
+    document.documentElement.style.overflow = "hidden";
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      document.documentElement.style.overflow = oldOverflow;
+      lenis?.start();
+    };
+  }, []);
+
+  return (
+    <motion.div
+      role="dialog" tabIndex={-1} aria-modal="true" aria-label={photo.title} className="galleryViewer"
+      layoutRoot data-lenis-prevent=""
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      transition={{ duration: reduced ? 0 : .24 }}
+      onClick={event => { if (event.target === event.currentTarget) close(); }}
+      onKeyDown={event => {
+        event.stopPropagation();
+        if (event.key === "Escape") close();
+        if (event.key === "ArrowRight") step(1);
+        if (event.key === "ArrowLeft") step(-1);
+        if (event.key === "Tab") {
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>("button, a");
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.shiftKey && event.target === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && event.target === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }}
+    >
+      <div className="galleryViewerBar">
+        <span className="galleryTitle" aria-live="polite">{photo.title}</span>
+        <span className="galleryCounter">{twoDigits(index + 1)} / {twoDigits(photos.length)}</span>
+        {photos.length > 1 && <>
+          <button type="button" aria-label="Previous photo" onClick={() => step(-1)}><ArrowLeft /></button>
+          <button type="button" aria-label="Next photo" onClick={() => step(1)}><ArrowRight /></button>
+        </>}
+        <button type="button" ref={closeButton} aria-label="Close photo" onClick={close}><X /></button>
+      </div>
+      <div className="galleryStage" onClick={event => { if (event.target === event.currentTarget) close(); }}>
+        <motion.div
+          key={photo.id}
+          layoutId={grid && !reduced ? "print-" + photo.id : undefined}
+          initial={grid || reduced ? false : { opacity: 0, scale: .97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: reduced ? 0 : .46, ease }}
+          className="galleryEnlarged"
+        >
+          <Image src={photo.image} alt={photo.title} fill sizes="(max-width: 1440px) 96vw, 1360px"
+            className="object-contain" loading="eager" />
+        </motion.div>
+      </div>
+      <div className="galleryStory">
+        <div>
+          {photo.description && <p>{photo.description}</p>}
+          <p className="galleryMeta">{details(photo)}</p>
+        </div>
+        <div className="galleryPeople">
+          {photo.members?.map(slug => {
+            const member = findMemberBySlug(members, slug);
+            return member && (
+              <TransitionLink href={"/" + getMemberSlug(member)} key={slug}>
+                {member.nickname || member.name}
+              </TransitionLink>
+            );
+          })}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+export default function GalleryPage() {
+  const [photos, setPhotos] = useState<Moment[] | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [grid, setGrid] = useState(true);
+  const [selected, setSelected] = useState<number | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadPhotos() {
+      try {
+        const res = await fetch("/api/moments", { cache: "no-store", signal: controller.signal });
+        if (!res.ok) throw new Error("Could not load gallery");
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Invalid photo list");
+        setPhotos(data);
+      } catch {
+        if (controller.signal.aborted) return;
+        setPhotos(staticMoments);
+        setOffline(true);
+      }
+    }
+    loadPhotos();
+    return () => controller.abort();
+  }, []);
+
+  function open(index: number) {
+    opener.current = document.activeElement as HTMLElement;
+    setSelected(index);
+  }
+
+  return (
+    <>
+      <div inert={selected !== null} className="relative flex flex-col min-h-dvh">
+        <Header />
+        <main className="galleryWall">
+          <div className="galleryInner">
+            <div className="galleryMasthead">
+              <h1>gallery</h1>
+              <div role="group" aria-label="Gallery layout" className="galleryControls">
+                <span className="galleryMeta">{photos && twoDigits(photos.length) + (photos.length === 1 ? " frame" : " frames")}</span>
+                <button type="button" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}>
+                  <LayoutGrid />
+                </button>
+                <button type="button" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}>
+                  <List />
+                </button>
+              </div>
+            </div>
+            {offline && (
+              <p role="status" className="galleryNotice">Showing saved photos. <button onClick={() => window.location.reload()}>Retry</button></p>
+            )}
+            {!photos ? (
+              <p className="galleryNotice" role="status">Loading photos…</p>
+            ) : !photos.length ? (
+              <p className="galleryNotice">No photos yet.</p>
+            ) : grid ? (
+              <div className="galleryGrid">
+                {photos.map((photo, i) => (
+                  <PhotoPrint key={photo.id} moment={photo} index={i} open={() => open(i)} />
+                ))}
+              </div>
+            ) : (
+              <PhotoIndex photos={photos} open={open} />
+            )}
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+      <AnimatePresence onExitComplete={() => opener.current?.focus({ preventScroll: true })}>
+        {photos && selected !== null && (
+          <Viewer photos={photos} start={selected} grid={grid} close={() => setSelected(null)} />
+        )}
+      </AnimatePresence>
+    </>
   );
 }

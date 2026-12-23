@@ -12,6 +12,7 @@ import {
   findMemberBySlug,
   getMemberSlug,
 } from "@/data/members";
+import PocketCamera from "./PocketCamera";
 import TransitionLink from "./TransitionLink";
 
 if (typeof window !== "undefined") {
@@ -75,7 +76,7 @@ export default function CollectiveGallery() {
 
     const card1 = slot1 || momentsList[0] || staticMoments[0];
     const card2 = slot2 || momentsList[1] || staticMoments[1];
-    const card3 = slot3 || momentsList[5] || momentsList[2] || staticMoments[5];
+    const card3 = slot3 || momentsList[5] || momentsList[2] || momentsList[0] || staticMoments[5];
 
     return [card1, card2, card3];
   }, [momentsList]);
@@ -168,22 +169,22 @@ export default function CollectiveGallery() {
 
       // Card 2 waits below the stage at a counter-angle
       gsap.set(c2, {
-        yPercent: 115,
+        yPercent: 135,
         rotation: -3.8,
         scale: 0.94,
         filter: "blur(10px)",
-        opacity: 0.3,
+        opacity: 0,
         transformOrigin: "50% 50%",
       });
       gsap.set(c2Img, { scale: 1.0 });
 
       // Card 3 waits below the stage at a positive angle
       gsap.set(c3, {
-        yPercent: 115,
+        yPercent: 135,
         rotation: 3.4,
         scale: 0.94,
         filter: "blur(14px)",
-        opacity: 0.2,
+        opacity: 0,
         transformOrigin: "50% 50%",
       });
       gsap.set(c3Img, { scale: 1.0 });
@@ -222,7 +223,7 @@ export default function CollectiveGallery() {
       tl.to(
         c1,
         {
-          yPercent: 3,
+          yPercent: 0,
           rotation: -0.5,
           scale: 1,
           filter: "blur(0px)",
@@ -258,7 +259,7 @@ export default function CollectiveGallery() {
         .to(
           c2,
           {
-            yPercent: 3,
+            yPercent: 0,
             rotation: 0.8,
             scale: 1,
             filter: "blur(0px)",
@@ -308,7 +309,7 @@ export default function CollectiveGallery() {
         .to(
           c3,
           {
-            yPercent: 4,
+            yPercent: 0,
             rotation: -0.6,
             scale: 1,
             filter: "blur(0px)",
@@ -329,7 +330,7 @@ export default function CollectiveGallery() {
         );
 
       // Final settle (0.94 -> 1.00)
-      tl.to(c3, { yPercent: 3, rotation: -0.2, filter: "blur(0px)", opacity: 1, duration: 0.06 }, 0.94);
+      tl.to(c3, { yPercent: 0, rotation: -0.2, filter: "blur(0px)", opacity: 1, duration: 0.06 }, 0.94);
     }, section);
 
     return () => ctx.revert();
@@ -379,7 +380,7 @@ export default function CollectiveGallery() {
           </div>
 
           {/* ─── Top Persistent Editorial HUD Bar ─── */}
-          <div className="relative z-[45] w-full px-3 sm:px-[3vw] pt-[62px] sm:pt-[58px] md:pt-[54px] pb-1.5 flex items-end justify-between gap-3 sm:gap-4">
+          <div className="highlightHeading relative z-[45] w-full px-3 sm:px-[3vw] pt-[62px] sm:pt-[58px] md:pt-[54px] pb-1.5 flex items-end justify-between gap-3 sm:gap-4">
             <div className="flex items-baseline gap-2.5 sm:gap-4 shrink-0">
               <h2
                 style={{ fontFamily: "var(--font-wordmark)" }}
@@ -395,7 +396,7 @@ export default function CollectiveGallery() {
             <div className="flex items-center gap-3 sm:gap-6 pb-1 shrink-0">
               <TransitionLink
                 href="/gallery"
-                data-cursor="OPEN GALLERY"
+                aria-label="Open full gallery" data-cursor="OPEN GALLERY"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-[#0c0c0c] text-white text-[11px] sm:text-[12px] whitespace-nowrap hover:bg-[#27272a] active:scale-[0.97] transition-[background-color,transform] duration-150 ease-out"
               >
                 <RollingText text={`FULL GALLERY (${momentsList.length})`} />
@@ -404,7 +405,7 @@ export default function CollectiveGallery() {
           </div>
 
           {/* ─── Center 3D Perspective Stack Stage ─── */}
-          <div className="relative flex-1 w-full flex items-center justify-center perspective-1200 z-[20] pt-1 sm:pt-2">
+          <div className="highlightStage relative flex-1 w-full flex items-center justify-center perspective-1200 z-[20] pt-1 sm:pt-2">
             <div
               ref={stageTiltRef}
               className="relative w-full h-full flex items-center justify-center transform-style-3d will-change-transform"
@@ -413,7 +414,7 @@ export default function CollectiveGallery() {
               <div
                 ref={card1Ref}
                 style={{ willChange: "transform, filter" }}
-                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] max-w-[min(1380px,calc((100dvh-100px)*16/9))] bg-[#eceef2] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[10] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#d8dce6] rounded-[4px] ${
+                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] highlightPrint bg-[#eceef2] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[10] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#d8dce6] rounded-[4px] ${
                   activeCardIndex === 0
                     ? "pointer-events-auto"
                     : "pointer-events-none"
@@ -475,7 +476,7 @@ export default function CollectiveGallery() {
               <div
                 ref={card2Ref}
                 style={{ willChange: "transform, filter" }}
-                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] max-w-[min(1380px,calc((100dvh-100px)*16/9))] bg-[#ebe9e2] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[20] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#dedcd4] rounded-[4px] ${
+                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] highlightPrint bg-[#ebe9e2] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[20] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#dedcd4] rounded-[4px] ${
                   activeCardIndex === 1
                     ? "pointer-events-auto"
                     : "pointer-events-none"
@@ -536,7 +537,7 @@ export default function CollectiveGallery() {
               <div
                 ref={card3Ref}
                 style={{ willChange: "transform, filter" }}
-                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] max-w-[min(1380px,calc((100dvh-100px)*16/9))] bg-[#dfe3ec] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[30] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#d2d6e2] rounded-[4px] ${
+                className={`absolute w-[96vw] sm:w-[94vw] md:w-[93vw] lg:w-[92vw] highlightPrint bg-[#dfe3ec] p-2.5 sm:p-3.5 md:p-4 flex flex-col gap-1.5 sm:gap-2.5 z-[30] shadow-[0_20px_50px_rgba(0,0,0,0.12)] border border-[#d2d6e2] rounded-[4px] ${
                   activeCardIndex === 2
                     ? "pointer-events-auto"
                     : "pointer-events-none"
@@ -618,6 +619,8 @@ export default function CollectiveGallery() {
           </div>
         </div>
       </section>
+
+      <PocketCamera moments={momentsList} onOpen={setLightboxMoment} />
 
       {/* ─── Fullscreen High-Resolution Lightbox Modal (Portaled above Header) ─── */}
       {typeof document !== "undefined" &&

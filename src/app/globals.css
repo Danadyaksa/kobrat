@@ -110,6 +110,7 @@ body {
 }
 
 .wordmark-col {
+  clip-path: inset(0 0 2px);
   display: inline-flex;
   flex-direction: column;
   height: 44px;

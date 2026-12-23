@@ -1,0 +1,193 @@
+.galleryWall {
+  flex: 1;
+  padding: 108px 3vw clamp(120px, 12vw, 190px);
+  background: linear-gradient(#fff 0, transparent 235px),
+    radial-gradient(#20263226 .85px, transparent 1px) center top / 18px 18px, #f3f4f5;
+}
+.galleryInner { max-width: 1160px; margin: auto }
+.galleryMasthead, .galleryControls, .galleryCaption, .galleryImprint, .galleryViewerBar, .galleryStory, .galleryPeople {
+  display: flex;
+  align-items: center;
+}
+.galleryMasthead { justify-content: space-between; gap: 12px; padding: 16px 0 48px }
+.galleryMasthead h1, .galleryTitle {
+  font-family: var(--font-wordmark);
+  font-weight: 400;
+  text-transform: lowercase;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.galleryMasthead h1 { font-size: clamp(38px, 5.8vw, 86px); line-height: 1.14 }
+.galleryControls { gap: 4px }
+.galleryMeta, .galleryImprint, .galleryCounter, .galleryNumber {
+  font: 11px/1.5 var(--font-geist-mono), monospace;
+  text-transform: uppercase;
+  letter-spacing: .025em;
+  color: #565962;
+}
+.galleryControls .galleryMeta { margin-right: 14px; white-space: nowrap }
+.galleryControls button, .galleryViewerBar button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 7px;
+  transition: background .2s, color .2s;
+}
+.galleryControls button:hover { background: #e1e2e5 }
+.galleryControls button[aria-pressed="true"] { color: white; background: #111 }
+.galleryControls svg, .galleryViewerBar svg { width: 18px; height: 18px; stroke-width: 1.7 }
+.galleryNotice { text-align: center; padding: 48px 0; color: #565962 }
+.galleryNotice button { text-decoration: underline }
+
+/* A stable pointer target surrounds the moving paper. */
+.galleryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 60px clamp(30px, 3vw, 46px);
+  padding: 12px 1% 30px;
+}
+.gallerySlot { perspective: 1100px; container-type: inline-size }
+.gallerySlot:nth-child(3n + 2) { margin-top: 19px }
+.gallerySlot:hover, .gallerySlot:focus-within { z-index: 1 }
+.galleryPrint, .galleryPreview {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: clamp(10px, 3.4cqi, 16px);
+  background: linear-gradient(150deg, #fff 50%, #fbfaf7);
+  border-radius: 3px;
+  box-shadow: 0 1px 0 #bfc0c2, 0 2px 4px #1518201a, 3px 14px 25px -10px #14192336;
+  transition: box-shadow .45s var(--ease-out);
+}
+.galleryPrint:focus-visible { outline: 2px solid; outline-offset: 5px }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .galleryPrint:hover { box-shadow: 0 1px 0 #bbb, 0 3px 6px #15182012, 5px 24px 34px -9px #14192340 }
+}
+.galleryPhoto {
+  display: block;
+  position: relative;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  background: #e6e6e7;
+}
+.galleryCaption { justify-content: space-between; gap: 12px; margin: 5.8cqi 1.1cqi 3.2cqi }
+.galleryCaption .galleryTitle { font-size: clamp(17px, 5.85cqi, 29px) }
+.galleryCaption svg { flex: none }
+.galleryImprint { justify-content: space-between; gap: 8px; font-size: clamp(9px, 2.9cqi, 12px); margin: 0 1.1cqi 1.2cqi }
+.galleryNumber { display: inline-flex; align-items: center; gap: 6px; color: #242424; flex: none }
+.galleryImprint .galleryNumber { font-size: inherit }
+.galleryImprint .galleryNumber::before {
+  content: "";
+  width: 26px;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #222 0 1px, transparent 1px 3px, #222 3px 5px, transparent 5px 6px, #222 6px 7px, transparent 7px 9px);
+}
+.galleryIndex { border-top: 1px solid #0c0c0c40 }
+.galleryRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 32px 1fr auto 22px;
+  gap: 24px;
+  align-items: center;
+  padding: 28px 18px;
+  text-align: left;
+  border-bottom: 1px solid #0c0c0c33;
+  transition: background .2s;
+}
+.galleryRow .galleryTitle { font-size: clamp(24px, 3vw, 40px) }
+.galleryRow:is(:hover, :focus-visible) { background: #fff }
+.galleryPreview {
+  width: 336px;
+  padding: 10px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 80;
+  pointer-events: none;
+}
+
+/* The viewer uses the same photo ratio as the source print. */
+.galleryViewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #0c0c0c;
+  color: white;
+  padding: clamp(16px, 3vw, 46px);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: clamp(20px, 2vw, 34px);
+  overscroll-behavior: contain;
+}
+.galleryViewerBar { gap: 8px }
+.galleryViewerBar .galleryTitle { font-size: clamp(20px, 2.4vw, 34px); margin-right: auto }
+.galleryCounter { color: #d1d1d1; white-space: nowrap; margin-right: 14px }
+.galleryViewerBar button { background: #ffffff17 }
+.galleryViewerBar button:hover { background: white; color: black }
+.galleryStage { container-type: size; display: grid; place-items: center; min-height: 0 }
+.galleryEnlarged {
+  width: min(100cqw, 177.77cqh, 1360px);
+  aspect-ratio: 16/9;
+  position: relative;
+}
+.galleryStory {
+  justify-content: space-between;
+  gap: 18px;
+  font-size: 14px;
+  max-height: 24dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 3px;
+}
+.galleryStory .galleryMeta { margin-top: 4px; color: #b4b4b4 }
+.galleryPeople { flex-wrap: wrap; justify-content: flex-end; gap: 3px 14px }
+.galleryPeople a { font-size: 13px; text-transform: capitalize; line-height: 2; text-underline-offset: 4px }
+.galleryPeople a:hover { text-decoration: underline }
+
+@media (orientation: portrait) {
+  .galleryViewer {
+    align-content: center;
+    grid-template-rows: auto min(54vw, 48dvh) auto;
+    padding-block: 24px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 1049px) {
+  .galleryGrid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 44px 32px }
+  .gallerySlot:nth-child(3n + 2) { margin-top: 0 }
+  .gallerySlot:nth-child(even) { margin-top: 16px }
+  .galleryPreview { display: none }
+}
+@media (max-width: 719px) {
+  .galleryMasthead h1 { font-size: clamp(26px, 7vw, 36px) }
+  .galleryMasthead { padding: 8px 0 36px }
+  .galleryControls .galleryMeta { margin-right: 5px; font-size: 10px }
+  .galleryControls button { width: 35px; height: 35px }
+  .galleryRow { grid-template-columns: 22px 1fr 20px; gap: 8px 12px; padding: 22px 6px }
+  .galleryRow .galleryTitle { font-size: clamp(18px, 5vw, 27px) }
+  .galleryRow .galleryMeta { grid-area: 2/2/3/4; font-size: 10px }
+  .galleryViewerBar { flex-wrap: wrap; gap: 5px }
+  .galleryViewerBar .galleryTitle { width: 100%; margin-bottom: 12px }
+  .galleryCounter { margin-right: auto }
+  .galleryStory { flex-direction: column; align-items: stretch; gap: 12px }
+  .galleryPeople { justify-content: flex-start }
+}
+@media (max-width: 659px) {
+  .galleryWall { padding: 96px 12px 110px }
+  .galleryGrid { grid-template-columns: minmax(0,1fr); max-width: 459px; margin: auto; padding: 7px 13px; gap: 42px }
+  .gallerySlot:nth-child(even) { margin-top: 0 }
+}
+@media (max-height: 500px) {
+  .galleryViewer { gap: 6px; padding: 10px 16px }
+  .galleryViewerBar .galleryTitle { width: auto; font-size: 18px; margin-bottom: 0 }
+  .galleryStory { font-size: 12px; gap: 8px }
+}
+@media (hover:hover) and (pointer:fine) and (max-width:767px) {
+  .galleryWall, .galleryViewer { cursor: auto !important }
+  :is(.galleryWall,.galleryViewer) :is(button,a), :is(.galleryWall,.galleryViewer) :is(button,a) * { cursor: pointer !important }
+}

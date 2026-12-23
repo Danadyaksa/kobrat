@@ -9,9 +9,9 @@ import {
   useSpring,
   useTransform,
 } from "motion/react";
+import SiteFooter from "@/components/SiteFooter";
 import Header from "@/components/Header";
 import TransitionLink from "@/components/TransitionLink";
-import { Hand } from "lucide-react";
 import "./members.css";
 import {
   Member,
@@ -512,14 +512,13 @@ export default function MembersPage() {
       <main className="memberWall flex-1 w-full pt-[96px] sm:pt-[108px] pb-20 sm:pb-28 px-3 sm:px-[3vw]">
         <div className="max-w-[1320px] mx-auto">
           {/* ─── Clean Editorial Masthead ─── */}
-          <div className="flex items-center justify-between pb-9 sm:pb-12 pt-2 sm:pt-4">
+          <div className="pb-9 sm:pb-12 pt-2 sm:pt-4">
             <h1
               style={{ fontFamily: "var(--font-wordmark)" }}
               className="text-[clamp(38px,5.8vw,86px)] lowercase text-[#0c0c0c] leading-[1.14] tracking-[-0.02em]"
             >
               members
             </h1>
-            <span className="dragHint"><Hand size={16} strokeWidth={1.6} /> Drag to swing</span>
           </div>
 
           {/* ─── Error / Loading / Empty States ─── */}
@@ -564,32 +563,7 @@ export default function MembersPage() {
         </div>
       </main>
 
-      {/* ─── Designed Footer Close ─── */}
-      <footer className="w-full bg-[#f4f5f7] px-4 sm:px-[3vw] py-10 sm:py-16">
-        <div className="max-w-[1320px] mx-auto flex flex-col md:flex-row items-start md:items-end justify-between gap-6 sm:gap-8">
-          <div>
-            <TransitionLink
-              href="/"
-              style={{ fontFamily: "var(--font-wordmark)" }}
-              className="text-[clamp(42px,9vw,112px)] lowercase text-[#0c0c0c] leading-[1.12] inline-block hover:opacity-70 transition-opacity"
-            >
-              kobrat
-            </TransitionLink>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-[13px] sm:text-[14px] text-[#0c0c0c]">
-            <TransitionLink href="/" className="underline hover:opacity-65">
-              Back to home
-            </TransitionLink>
-            <TransitionLink
-              href="/gallery"
-              className="underline hover:opacity-65"
-            >
-              Collective gallery
-            </TransitionLink>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

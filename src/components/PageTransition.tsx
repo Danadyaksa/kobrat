@@ -56,9 +56,7 @@ export default function PageTransitionProvider({
 
   // Initialize curtain safely off-screen using GSAP (never React JSX inline style)
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
-      setIsAdmin(true);
-    }
+    // PathnameWatcher already syncs the admin route on mount.
     if (curtainRef.current) {
       gsap.set(curtainRef.current, { yPercent: 100 });
     }
@@ -206,6 +204,7 @@ export default function PageTransitionProvider({
       {!isAdmin && (
         <div
           ref={curtainRef}
+          style={{ visibility: isTransitioning ? "visible" : "hidden" }}
           aria-hidden="true"
           className={`fixed inset-0 z-[99990] bg-[#0c0c0c] text-white will-change-transform select-none ${
             isTransitioning ? "pointer-events-auto" : "pointer-events-none"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import IrisCarousel from "./IrisCarousel";
@@ -16,9 +16,7 @@ interface HeroProps {
   isBursting?: boolean;
 }
 
-const CHARS = "abcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+~|}{[]:;?><";
-const TARGET_TEXT =
-  "8 minds on one wavelength creating intuitive digital experiences.";
+const HEADLINE = "We're kobrat, 8 minds on one wavelength creating intuitive digital experiences.";
 
 export default function Hero({
   introComplete,
@@ -28,43 +26,42 @@ export default function Hero({
   const containerRef = useRef<HTMLElement>(null);
   const copyScrollRef = useRef<HTMLDivElement>(null);
   const arrowLinkRef = useRef<HTMLAnchorElement>(null);
-  const [displayText, setDisplayText] = useState(TARGET_TEXT);
+  const playReveal = useRef(!introComplete);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    if (!introComplete) return;
+  useLayoutEffect(() => {
+    const title = heading.current;
+    const arrow = arrowLinkRef.current;
+    if (!introComplete || !title || !arrow || !playReveal.current ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const targetText = TARGET_TEXT;
-    const duration = 1.2;
-    const progressObj = { progress: 0 };
-
-    const tween = gsap.to(progressObj, {
-      progress: 1,
-      duration: duration,
-      ease: "power2.out",
-      onUpdate: () => {
-        const p = progressObj.progress;
-        const totalLen = targetText.length;
-        const resolvedLen = Math.floor(p * totalLen);
-
-        let result = "";
-        for (let i = 0; i < totalLen; i++) {
-          if (i < resolvedLen) {
-            result += targetText[i];
-          } else if (targetText[i] === " " || targetText[i] === ".") {
-            result += targetText[i];
-          } else {
-            result += CHARS[Math.floor(Math.random() * CHARS.length)];
-          }
-        }
-        setDisplayText(result);
-      },
-      onComplete: () => {
-        setDisplayText(targetText);
-      },
-    });
-
+    const words = Array.from(title.querySelectorAll<HTMLElement>("[data-word]"));
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline();
+      // Only the leading edge scrambles. The real words reserve their final widths.
+      words.forEach((word, index) => {
+        const original = word.textContent ?? "";
+        const state = { amount: 0 };
+        tl.fromTo(word, { opacity: 0, y: 8, filter: "blur(5px)" },
+          { opacity: 1, y: 0, filter: "blur(0px)", duration: .32, ease: "power2.out" },
+          index * .125);
+        tl.to(state, {
+          amount: 1, duration: .36, ease: "none",
+          snap: { amount: .125 },
+          onUpdate() {
+            const count = Math.floor(state.amount * original.length);
+            word.dataset.glyph = original.slice(0, count) +
+              original.slice(count).replace(/[a-z]/gi, () =>
+                String.fromCharCode(97 + Math.floor(Math.random() * 26)));
+          },
+          onComplete() { word.removeAttribute("data-glyph"); },
+        }, index * .125);
+      });
+      tl.fromTo(arrow, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: .4 });
+    }, title);
     return () => {
-      tween.kill();
+      ctx.revert();
+      words.forEach(word => word.removeAttribute("data-glyph"));
     };
   }, [introComplete]);
 
@@ -129,24 +126,24 @@ export default function Hero({
 
         {/* Center Copy Block */}
         <div
-          className={`relative z-40 max-w-[560px] pointer-events-none flex flex-col items-center text-center px-4 transition-opacity duration-600 ${
-            introComplete ? "opacity-100" : "opacity-0"
-          }`}
+          className="heroCopy relative z-40 pointer-events-none flex flex-col items-center text-center"
+          inert={!introComplete}
+          style={{ visibility: introComplete ? "visible" : "hidden" }}
         >
           <div
             ref={copyScrollRef}
             className="flex flex-col items-center text-center gap-3 will-change-transform"
           >
             {/* Display Title */}
-            <h1 className="text-[clamp(21px,min(2.4vw,3.2svh),31px)] leading-[1.32] tracking-[-0.03em] text-[#0c0c0c] font-normal select-none">
-              We’re{" "}
-              <span
-                style={{ fontFamily: "var(--font-wordmark)" }}
-                className="text-[1.24em] lowercase leading-[1.2] inline-block text-[#0c0c0c] align-baseline"
-              >
-                kobrat
-              </span>
-              , {displayText}
+            <h1 ref={heading} aria-label={HEADLINE} className="leading-[1.32] tracking-[-0.03em] text-[#0c0c0c] font-normal select-none">
+              {HEADLINE.split(" ").map((word, index) => (
+                <span key={word} aria-hidden="true">
+                  {index > 0 && " "}
+                  <span data-word="" className={word === "kobrat," ? "font-wordmark text-[1.24em] leading-[1.2]" : undefined}>
+                    {word}
+                  </span>
+                </span>
+              ))}
             </h1>
 
             {/* Scroll indicator pixel arrow */}

@@ -35,8 +35,9 @@ const MemberCard = memo(function MemberCard({
           src={member.image}
           alt={member.name}
           fill
-          sizes="160px"
-          priority={priority}
+          sizes={priority ? "270px" : "150px"}
+          loading="eager"
+          fetchPriority={priority ? "high" : "auto"}
           draggable={false}
           className="object-cover select-none pointer-events-none"
         />
