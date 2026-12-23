@@ -50,7 +50,7 @@ export default function CustomCursor({ isDark = false }: CustomCursorProps) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (!isFinePointer) return;
 
     const dotWrap = dotWrapRef.current;
     const pill = pillRef.current;
@@ -169,7 +169,7 @@ export default function CustomCursor({ isDark = false }: CustomCursorProps) {
       window.removeEventListener("pointerup", handlePointerUp);
       document.documentElement.removeEventListener("pointerleave", handlePointerLeave);
     };
-  }, []);
+  }, [isFinePointer]);
 
   if (!isFinePointer) return null;
 

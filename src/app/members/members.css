@@ -1,0 +1,57 @@
+.memberWall {
+  background: linear-gradient(#fff 0, transparent 235px), radial-gradient(#20263226 .85px, transparent 1px) center top / 18px 18px, #f3f4f5;
+  overflow: clip;
+}
+.memberWall > div { max-width: 1160px }
+.dragHint { display:flex; gap:8px; align-items:center; font:12px var(--font-geist-mono),monospace; color:#50545a }
+.passRack { --gap:clamp(36px,6vw,90px); grid-template-columns:repeat(2,minmax(0,1fr)); gap:78px var(--gap); padding:0 1.5% }
+.passRack article::before {
+  content:""; position:absolute; top:0; width:calc(100% + var(--gap)/2 + 1px); height:8px;
+  background:linear-gradient(#939599,#fff 28%,#d2d4d8 51%,#8b8d92 80%,#696c70);
+  box-shadow:0 4px 6px #14192322;
+}
+.passRack article:nth-child(odd)::before { left:0; border-radius:6px 0 0 6px }
+.passRack article:nth-child(even)::before { right:0; border-radius:0 6px 6px 0 }
+.strap { width:280px; height:68px; filter:drop-shadow(2px 5px 4px #0002) }
+.fastener,.clip,.punch { position:absolute; left:50%; border-radius:5px }
+.fastener { top:-4px; width:23px; margin-left:-11.5px; height:15px; background:linear-gradient(#545559,#111 45%,#28282b); z-index:1 }
+.clip { bottom:-16px; margin-left:-14px; width:28px; height:30px; background:linear-gradient(110deg,#141416,#545459 48%,#17171a 90%); border:1px solid #18191c; box-shadow:0 2px 3px #0005; transform-origin:center 14px }
+.clip::after,.clip::before { content:""; display:block; margin:4px auto; background:linear-gradient(135deg,#85898e,#fff 40%,#85878a 80%); box-shadow:0 1px 2px #000b; border-radius:8px; width:18px; height:4px }
+.clip::after { width:10px; height:10px }
+.punch { width:54px; height:10px; margin-left:-27px; top:10px; background:#f3f4f5; box-shadow:inset 0 2px 3px #0005,0 1px white }
+.badgeBody { border-radius:16px; box-shadow:0 2px 0 #979ba2,0 5px 7px #1b20261a, 4px 18px 25px -8px #1f243639; transition:box-shadow .3s }
+.badgeBody:active { box-shadow:0 3px 0 #979ba2, 7px 30px 35px -6px #171e3038 }
+.badgeFace { --ink:111 141 202; background:linear-gradient(120deg,#fff 2%,transparent 70%),linear-gradient(rgb(var(--ink)/.19),rgb(var(--ink)/.19)),white; box-shadow: inset 0 0 0 1px #ffffffde, inset 0 -3px 4px #26293b1c }
+.badgeFace.sand { --ink:198 146 87 }
+.badgeFace.sage { --ink:98 162 136 }
+.badgeFace.lilac { --ink:159 121 196 }
+.securityPrint { position:absolute; right:-15%; bottom:5%; width:130%; fill:none; stroke:rgb(var(--ink)/.32); stroke-width:.7; pointer-events:none }
+.badgeFace .portrait { width:40%; padding:0; border-radius:7px; box-shadow:0 0 0 1px #0002,0 1px 1px white }
+.badgeFace .portrait > div { border-radius:inherit }
+.badgeFace h2 { font-size:clamp(22px,3.4vw,44px); overflow:visible }
+.badgeFace a { max-width:100% }
+.passFooter { background:#ffffff85; border-top:1px dashed #29293138 }
+.foil { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:#2931419c; background:conic-gradient(from 45deg,#a8b5c2,#ebffe5,#98d3db,#efe3fd,#acb6ce,#fff5cc,#a8b5c2); box-shadow:inset 0 0 0 1px #0001 }
+@media(max-width:940px){
+  .badgeFace > div:not(.punch) { padding-inline:17px; gap:14px }
+  .badgeFace .portrait { width:38% }
+  .badgeFace p { font-size:13px }
+  .badgeFace h2 { font-size:24px }
+}
+@media(max-width:719px){
+  .passRack { grid-template-columns:minmax(0,1fr); max-width:425px; margin:auto; gap:56px; padding-inline:10px }
+  .passRack article:nth-child(n)::before { width:100%; border-radius:6px }
+  .memberWall h1 { font-size:clamp(26px,7vw,36px) }
+  .dragHint { font-size:10px; gap:4px }
+  .badgeFace { padding-top:24px }
+  .badgeFace .portrait { width:38% }
+  .badgeFace > div:has(.portrait) { flex-direction:row; text-align:left; padding-block:14px }
+  .badgeFace .portrait + div > div { justify-content:flex-start }
+  .badgeFace a { width:auto }
+  .passFooter { padding-block:12px }
+  .passFooter > div:first-child { display:block }
+  .badgeFace h2 { font-size:clamp(17px,5.2vw,24px) }
+  .badgeFace p { font-size:12px }
+}
+@media(prefers-reduced-motion:reduce){.dragHint{display:none}}
+

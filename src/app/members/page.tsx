@@ -4,13 +4,15 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import Image from "next/image";
 import {
   motion,
+  useReducedMotion,
   useMotionValue,
   useSpring,
   useTransform,
 } from "motion/react";
 import Header from "@/components/Header";
 import TransitionLink from "@/components/TransitionLink";
-import { getLenis } from "@/components/SmoothScroll";
+import { Hand } from "lucide-react";
+import "./members.css";
 import {
   Member,
   members as staticMembers,
@@ -94,20 +96,21 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
     lastY: 0,
   });
 
-  // Physical elastic lanyard displacement (underdamped spring so releasing bounces like a real lanyard)
+  const reduced = useReducedMotion();
+  const rest = reduced ? 0 : [-2, 1.6, 1.3, -1.7][index % 4];
   const rawDragX = useMotionValue(0);
   const rawDragY = useMotionValue(0);
-  const dragX = useSpring(rawDragX, { stiffness: 270, damping: 15, mass: 0.78 });
-  const dragY = useSpring(rawDragY, { stiffness: 270, damping: 15, mass: 0.78 });
-
-  // 3D Gyro Pitch (X), Yaw (Y), and Pendulum Swing (Z)
+  const dragX = useSpring(rawDragX, { stiffness: isDragging ? 370 : 86, damping: isDragging ? 29 : 6.8 });
+  const stretch = useSpring(rawDragY, { stiffness: 230, damping: 17 });
+  // Sideways displacement lifts the badge along a shallow arc.
+  const dragY = useTransform(() => stretch.get() - dragX.get() ** 2 / 300);
   const targetTiltX = useMotionValue(0);
   const targetTiltY = useMotionValue(0);
   const targetSwingZ = useMotionValue(0);
-
-  const tiltX = useSpring(targetTiltX, { stiffness: 230, damping: 19, mass: 0.55 });
-  const tiltY = useSpring(targetTiltY, { stiffness: 230, damping: 19, mass: 0.55 });
-  const swingZ = useSpring(targetSwingZ, { stiffness: 190, damping: 13, mass: 0.85 });
+  const tiltX = useSpring(targetTiltX, { stiffness: 170, damping: 18 });
+  const tiltY = useSpring(targetTiltY, { stiffness: 140, damping: 16 });
+  const torque = useSpring(targetSwingZ, { stiffness: 105, damping: 9 });
+  const swingZ = useTransform(() => rest + torque.get() - dragX.get() * 0.12);
 
   // Dynamic acrylic studio light sheen position
   const sheenX = useSpring(50, { stiffness: 200, damping: 24 });
@@ -117,65 +120,38 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
     (val) => `translate3d(${(val - 50) * 2.4}%, 0, 0) skewX(-22deg)`
   );
 
-  // Scroll-velocity reactive 3D sway
   useEffect(() => {
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (prefersReduced) return;
-
-    let rafId: number;
-    let lastScrollY = window.scrollY;
-    const colDirection = index % 2 === 0 ? 1 : -1;
-
-    const tick = () => {
-      if (!pointerState.current.active) {
-        const lenis = getLenis();
-        const dy = window.scrollY - lastScrollY;
-        lastScrollY = window.scrollY;
-        const vel = lenis ? lenis.velocity : dy * 0.8;
-
-        if (Math.abs(vel) > 0.15) {
-          const clampedPitch = Math.max(-11, Math.min(11, vel * 0.22));
-          const clampedSway = Math.max(
-            -4.5,
-            Math.min(4.5, vel * 0.07 * colDirection)
-          );
-          targetTiltX.set(clampedPitch);
-          targetSwingZ.set(clampedSway);
-        }
-      }
-      rafId = requestAnimationFrame(tick);
+    if (reduced) return;
+    let previous = window.scrollY;
+    let timer: number;
+    function sway() {
+      const delta = window.scrollY - previous;
+      previous = window.scrollY;
+      if (pointerState.current.active) return;
+      rawDragX.set(Math.max(-9, Math.min(9, delta * 0.45)) * (index % 2 ? -1 : 1));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!pointerState.current.active) rawDragX.set(0);
+      }, 70);
+    }
+    window.addEventListener("scroll", sway, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", sway);
+      window.clearTimeout(timer);
+      rawDragX.set(0);
     };
+  }, [index, reduced, rawDragX]);
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [index, targetSwingZ, targetTiltX]);
-
-  // Dynamic SVG path for the elastic woven lanyard strap from ceiling rail (140, 4) to card clip (140 + dx, 68 + dy)
-  const lanyardPath = useTransform([dragX, dragY], ([x, y]) => {
-    const dx = Number(x) || 0;
-    const dy = Number(y) || 0;
-    const startX = 140;
-    const startY = 4;
-    const endX = 140 + dx;
-    const endY = Math.max(20, 68 + dy);
-    const ctrlX = startX + dx * 0.32;
-    const ctrlY = startY + (endY - startY) * 0.58 + Math.abs(dx) * 0.08;
-    return `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`;
+  // SVG units match CSS pixels even on compact screens.
+  const lanyardPath = useTransform(() => {
+    const x = dragX.get();
+    const y = 68 + dragY.get();
+    return `M 140 4 Q ${140 + x * 0.39} ${y * 0.56} ${140 + x} ${y + 4}`;
   });
-
-  const claspTransform = useTransform(
-    [dragX, dragY, swingZ],
-    ([x, y, r]) =>
-      `translate3d(${Number(x) || 0}px, ${Number(y) || 0}px, 0) rotate(${
-        (Number(r) || 0) * 0.45
-      }deg)`
-  );
 
   // Pointer Down: initiate elastic lanyard drag (unless clicking an interactive link)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (reduced || !e.isPrimary || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest("a, button")) return;
 
@@ -195,6 +171,7 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const ps = pointerState.current;
 
+    if (reduced || !e.isPrimary) return;
     if (ps.active) {
       const rawDx = e.clientX - ps.startX;
       const rawDy = e.clientY - ps.startY;
@@ -203,44 +180,36 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
       ps.lastY = e.clientY;
 
       // Rubber-band boundary damping so pulling further feels taut like a real strap
-      const dampedX =
-        Math.sign(rawDx) *
-        Math.min(135, Math.pow(Math.abs(rawDx), 0.84) * 1.55);
-      const dampedY =
-        rawDy >= 0
-          ? Math.min(125, Math.pow(rawDy, 0.84) * 1.5)
-          : -Math.min(42, Math.pow(Math.abs(rawDy), 0.78) * 1.1);
+      const dampedX = 82 * Math.tanh(rawDx / 98);
+      const dampedY = rawDy > 0 ? 44 * Math.tanh(rawDy / 66) : 20 * Math.tanh(rawDy / 38);
 
       rawDragX.set(dampedX);
       rawDragY.set(dampedY);
 
       // Pendulum swing torque + 3D perspective pitch/yaw while pulling
-      const swing = Math.max(
-        -18,
-        Math.min(18, -dampedX * 0.09 + stepDx * 0.32)
-      );
-      targetSwingZ.set(swing);
+      targetSwingZ.set(Math.max(-4, Math.min(4, stepDx * 0.21)));
       targetTiltY.set(Math.max(-22, Math.min(22, dampedX * 0.16)));
       targetTiltX.set(Math.max(-18, Math.min(18, -dampedY * 0.14)));
       sheenX.set(50 + dampedX * 0.35);
       return;
     }
 
+    if (e.pointerType === "touch") return;
     // Hover 3D gyroscopic tilt when not dragging
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
 
-    targetTiltX.set(-ny * 16);
-    targetTiltY.set(nx * 20);
+    targetTiltX.set(-ny * 9);
+    targetTiltY.set(nx * 12);
     targetSwingZ.set(nx * 2.6);
     sheenX.set((nx + 0.5) * 100);
-    sheenOpacity.set(0.45);
+    sheenOpacity.set(0.27);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const ps = pointerState.current;
-    if (!ps.active) return;
+    if (!ps.active || ps.pointerId !== e.pointerId) return;
 
     if (e.currentTarget.hasPointerCapture(ps.pointerId)) {
       e.currentTarget.releasePointerCapture(ps.pointerId);
@@ -272,15 +241,13 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
   const igInfo = formatInstagramLink(member.instagram);
   const ghInfo = formatGithubLink(member.github);
   const webInfo = formatWebsiteLink(member.website);
-  const credentialCode = `KBRT · ${nicknameDisplay.toUpperCase()}`;
-
-  // Subtle alternating archival PVC / cotton stock tones
-  const cardStocks = ["bg-[#eff0f4]", "bg-[#eeece6]", "bg-[#e7ebf2]"];
-  const stockBg = cardStocks[index % cardStocks.length];
+  const credentialCode = `KBRT–${String(index + 1).padStart(3, "0")}`;
+  const stockBg = ["ice", "sand", "sage", "lilac"][index % 4];
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 28 }}
+      style={{ zIndex: isDragging ? 50 : 1 }}
+      initial={reduced ? false : { opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{
@@ -290,56 +257,44 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
       }}
       className="relative flex flex-col items-center w-full select-none"
     >
-      {/* ─── Elastic Woven Lanyard Strap & Studio Rail Anchor ─── */}
-      <div
-        aria-hidden="true"
-        className="relative w-[140px] sm:w-[220px] md:w-[280px] h-[46px] sm:h-[58px] md:h-[68px] pointer-events-none z-[30] overflow-visible"
-      >
-        {/* Top Architectural Ceiling Bracket */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-8 sm:w-11 h-1.5 sm:h-2 bg-[#0c0c0c] rounded-full" />
-
+      <div aria-hidden="true" className="strap relative pointer-events-none z-30">
+        <div className="fastener" />
         {/* Dynamic Elastic SVG Lanyard Ribbon */}
         <svg
           width="280"
           height="68"
           viewBox="0 0 280 68"
-          className="overflow-visible w-full h-full"
+          className="overflow-visible"
         >
           {/* Outer Matte Black Woven Strap */}
           <motion.path
             d={lanyardPath}
             fill="none"
             stroke="#141416"
-            strokeWidth="15"
+            strokeWidth="19"
             strokeLinecap="round"
           />
           {/* Inner Center Stitch Detail */}
           <motion.path
             d={lanyardPath}
             fill="none"
-            stroke="#3f3f46"
-            strokeWidth="1.5"
-            strokeDasharray="3 3"
+            stroke="#ffffff"
+            strokeOpacity=".18"
+            strokeWidth="16"
+            strokeDasharray=".7 2.3"
           />
         </svg>
 
-        {/* Metal Badge Clip Locked Into the Card's Die-Cut Slot */}
-        <motion.div
-          style={{ transform: claspTransform }}
-          className="absolute bottom-[-6px] sm:bottom-[-8px] left-1/2 -ml-[12px] sm:-ml-[15px] w-[24px] sm:w-[30px] h-[16px] sm:h-[20px] bg-[#18181b] rounded-[4px] flex flex-col items-center justify-between py-0.5 sm:py-1 z-[35]"
-        >
-          <span className="w-2.5 sm:w-3.5 h-0.5 sm:h-1 bg-[#71717a] rounded-full" />
-          <span className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#a1a1aa]" />
-        </motion.div>
+        <motion.div className="clip" style={{ x: dragX, y: dragY, rotate: swingZ }} />
       </div>
 
-      {/* ─── 3D Draggable & Gyro-Tilting Physical ID Card ─── */}
       <div className="w-full max-w-[560px] perspective-1200">
         <motion.div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onLostPointerCapture={handlePointerUp}
           onPointerLeave={handlePointerLeave}
           style={{
             x: dragX,
@@ -349,7 +304,7 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
             rotateZ: swingZ,
             transformOrigin: "50% 0%",
           }}
-          className={`relative w-full min-h-[260px] sm:min-h-[300px] md:min-h-[324px] transform-style-3d will-change-transform touch-pan-y cursor-grab active:cursor-grabbing ${
+          className={`badgeBody relative w-full min-h-[260px] sm:min-h-[300px] md:min-h-[324px] transform-style-3d will-change-transform touch-pan-y cursor-grab active:cursor-grabbing ${
             isDragging ? "z-[60]" : "z-[20]"
           }`}
         >
@@ -362,13 +317,14 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
           {/* ─── Studio ID Card Surface ─── */}
           <div
             style={{ transform: "translateZ(3px)" }}
-            className={`relative w-full min-h-[260px] sm:min-h-[300px] md:min-h-[324px] rounded-[14px] sm:rounded-[16px] ${stockBg} pt-4 sm:pt-6 flex flex-col justify-between overflow-hidden`}
+            className={`badgeFace relative w-full min-h-[260px] sm:min-h-[300px] md:min-h-[324px] rounded-[14px] sm:rounded-[16px] ${stockBg} pt-4 sm:pt-6 flex flex-col justify-between overflow-hidden`}
           >
-            {/* Die-Cut Lanyard Punch Hole at Top Center */}
-            <div
-              aria-hidden="true"
-              className="absolute top-2 sm:top-2.5 left-1/2 -translate-x-1/2 w-10 sm:w-14 h-2 sm:h-3 rounded-full bg-white"
-            />
+            <div className="punch" aria-hidden="true" />
+            <svg className="securityPrint" viewBox="0 0 400 200" aria-hidden="true">
+              {Array.from({ length: 34 }, (_, i) => (
+                <path key={i} d={`M0 ${125 + i * 2} C180 ${-100 + i * 8} 260 ${345 - i * 7} 410 ${12 + i * 3}`} />
+              ))}
+            </svg>
 
             {/* Dynamic Studio Acrylic Light Sheen Overlay */}
             <motion.div
@@ -386,13 +342,6 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
               className="px-3 sm:px-5 md:px-7 flex items-center justify-between gap-1 sm:gap-3 pt-1 sm:pt-2"
             >
               <div className="flex items-center gap-1.5 sm:gap-2 text-[#0c0c0c]">
-                <Image
-                  src="/logo.png"
-                  alt="kobrat"
-                  width={28}
-                  height={28}
-                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain shrink-0"
-                />
                 <span
                   style={{ fontFamily: "var(--font-wordmark)" }}
                   className="text-[17px] sm:text-[20px] md:text-[22px] lowercase leading-[1.25] pt-0.5 inline-block"
@@ -401,7 +350,7 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
                 </span>
               </div>
 
-              <span className="text-[9.5px] sm:text-[11px] md:text-[12px] text-[#52525b] tabular-nums font-medium truncate">
+              <span className="font-mono tracking-wider text-[9.5px] sm:text-[11px] md:text-[12px] text-[#52525b] tabular-nums font-medium truncate">
                 {credentialCode}
               </span>
             </div>
@@ -412,7 +361,7 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
               className="px-3 sm:px-5 md:px-7 my-auto py-2 sm:py-3.5 flex flex-col sm:flex-row items-center gap-2.5 sm:gap-5 md:gap-6 text-center sm:text-left"
             >
               {/* Authentic 3:4 ID Portrait Window */}
-              <div className="relative w-[76px] sm:w-[112px] md:w-[138px] aspect-[3/4] shrink-0 rounded-[8px] sm:rounded-[10px] bg-[#111] p-1 overflow-hidden mx-auto sm:mx-0">
+              <div className="portrait relative w-[76px] sm:w-[112px] md:w-[138px] aspect-[3/4] shrink-0 rounded-[8px] sm:rounded-[10px] bg-[#111] p-1 overflow-hidden mx-auto sm:mx-0">
                 <div className="relative w-full h-full rounded-[6px] sm:rounded-[7px] overflow-hidden">
                   <Image
                     src={member.image}
@@ -436,7 +385,7 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
                 </h2>
 
                 {/* 2. Nama Panjang (Small Crisp Text Underneath) */}
-                <p className="mt-0.5 sm:mt-1.5 text-[11px] sm:text-[14px] md:text-[15px] font-medium text-[#18181b] leading-[1.3] truncate max-w-full">
+                <p className="mt-0.5 sm:mt-1.5 text-[11px] sm:text-[14px] md:text-[15px] font-medium text-[#18181b] leading-[1.3] break-words max-w-full">
                   {fullNameDisplay}
                 </p>
 
@@ -499,18 +448,19 @@ function InteractiveIdCard({ member, index }: InteractiveIdCardProps) {
             {/* Card Bottom Barcode & Profile Button */}
             <div
               style={{ transform: "translateZ(18px)" }}
-              className="w-full bg-black/[0.045] px-2.5 sm:px-5 md:px-7 py-2 sm:py-3.5 flex items-center justify-between gap-2"
+              className="passFooter w-full px-2.5 sm:px-5 md:px-7 py-2 sm:py-3.5 flex items-center justify-between gap-2"
             >
               <div className="hidden sm:block">
                 <MemberBarcode seed={`${member.id}-${fullNameDisplay}-${slug}`} />
               </div>
 
+              <div className="foil" aria-hidden="true"><PixelSeal /></div>
               <TransitionLink
                 href={`/${slug}`}
                 data-cursor="VIEW PROFILE"
                 className="w-full sm:w-auto text-center px-3 py-1 sm:px-4 sm:py-1.5 rounded-[5px] sm:rounded-[6px] bg-[#0c0c0c] text-white text-[11px] sm:text-[12px] font-medium hover:bg-[#27272a] active:scale-[0.97] transition-[background-color,transform] duration-150"
               >
-                Profile
+                Profile ↗
               </TransitionLink>
             </div>
           </div>
@@ -559,16 +509,17 @@ export default function MembersPage() {
       {/* Top Navigation */}
       <Header introComplete={true} />
 
-      <main className="flex-1 w-full pt-[116px] sm:pt-[148px] pb-20 sm:pb-28 px-3 sm:px-[3vw]">
+      <main className="memberWall flex-1 w-full pt-[96px] sm:pt-[108px] pb-20 sm:pb-28 px-3 sm:px-[3vw]">
         <div className="max-w-[1320px] mx-auto">
           {/* ─── Clean Editorial Masthead ─── */}
-          <div className="pb-8 sm:pb-12 pt-2 sm:pt-4">
+          <div className="flex items-center justify-between pb-9 sm:pb-12 pt-2 sm:pt-4">
             <h1
               style={{ fontFamily: "var(--font-wordmark)" }}
               className="text-[clamp(38px,5.8vw,86px)] lowercase text-[#0c0c0c] leading-[1.14] tracking-[-0.02em]"
             >
               members
             </h1>
+            <span className="dragHint"><Hand size={16} strokeWidth={1.6} /> Drag to swing</span>
           </div>
 
           {/* ─── Error / Loading / Empty States ─── */}
@@ -600,7 +551,7 @@ export default function MembersPage() {
             </div>
           ) : (
             /* ─── 2-Column Hanging 3D ID Cards Studio Rack (2 Cols on All Screen Sizes) ─── */
-            <div className="grid grid-cols-2 gap-x-2.5 sm:gap-x-6 md:gap-x-10 lg:gap-x-16 gap-y-6 sm:gap-y-10 md:gap-y-12">
+            <div className="passRack grid">
               {membersList.map((member, idx) => (
                 <InteractiveIdCard
                   key={member.id}
