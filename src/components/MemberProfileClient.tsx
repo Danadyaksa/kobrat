@@ -9,9 +9,11 @@ import {
   AnimatePresence,
   useMotionValue,
   useSpring,
-  useTransform,
 } from "motion/react";
 import Header from "@/components/Header";
+import MemberPass from "./MemberPass";
+import PhotoStack from "./PhotoStack";
+import { Layers } from "lucide-react";
 import SiteFooter from "@/components/SiteFooter";
 import TransitionLink from "@/components/TransitionLink";
 import { getLenis } from "@/components/SmoothScroll";
@@ -30,48 +32,6 @@ if (typeof window !== "undefined") {
 }
 
 const SCRAMBLE_POOL = "abcdefghijklmnopqrstuvwxyz0123456789";
-
-// Deterministic crisp SVG barcode unique to each member
-function ProfileBarcode({ seed }: { seed: string }) {
-  const bars = useMemo(() => {
-    const list: { w: number; gap: number }[] = [];
-    let hash = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-      hash ^= seed.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    for (let i = 0; i < 26; i++) {
-      hash ^= hash << 13;
-      hash ^= hash >>> 17;
-      hash ^= hash << 5;
-      const v = Math.abs(hash);
-      list.push({
-        w: (v % 3) + 1,
-        gap: ((v >> 3) % 2) + 1,
-      });
-    }
-    return list;
-  }, [seed]);
-
-  let x = 0;
-  return (
-    <svg
-      width="104"
-      height="16"
-      viewBox="0 0 104 16"
-      fill="currentColor"
-      aria-hidden="true"
-      className="text-[#0c0c0c]/75 shrink-0"
-    >
-      {bars.map((b, idx) => {
-        const curX = x;
-        x += b.w + b.gap;
-        if (curX + b.w > 104) return null;
-        return <rect key={idx} x={curX} y={0} width={b.w} height={16} />;
-      })}
-    </svg>
-  );
-}
 
 // Magnetic interactive external channel card (pulls subtly toward cursor with spring physics)
 function MagneticChannelCard({
@@ -145,11 +105,12 @@ export default function MemberProfileClient({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [hoveredDockId, setHoveredDockId] = useState<number | null>(null);
   const [activeReelIdx, setActiveReelIdx] = useState<number>(1);
+  const [film, setFilm] = useState(false);
 
   const heroSectionRef = useRef<HTMLElement>(null);
   const watermarkRef = useRef<HTMLDivElement>(null);
   const portraitScrollWrapRef = useRef<HTMLDivElement>(null);
-  const portraitInnerImgRef = useRef<HTMLDivElement>(null);
+  const portraitInnerImgRef = useRef<HTMLSpanElement>(null);
 
   const reelSectionRef = useRef<HTMLElement>(null);
   const reelTrackRef = useRef<HTMLDivElement>(null);
@@ -195,11 +156,10 @@ export default function MemberProfileClient({
   const fullNameDisplay = member.name.trim();
 
   // Subtle character scramble on Full Name when arriving on profile
-  const [scrambledFullName, setScrambledFullName] =
-    useState<string>(fullNameDisplay);
+  const [scramble, setScramble] = useState<{ name: string; text: string } | null>(null);
+  const scrambledFullName = scramble?.name === fullNameDisplay ? scramble.text : fullNameDisplay;
 
   useEffect(() => {
-    setScrambledFullName(fullNameDisplay);
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
@@ -223,9 +183,9 @@ export default function MemberProfileClient({
               SCRAMBLE_POOL[Math.floor(Math.random() * SCRAMBLE_POOL.length)];
           }
         }
-        setScrambledFullName(out);
+        setScramble({ name: fullNameDisplay, text: out });
       },
-      onComplete: () => setScrambledFullName(fullNameDisplay),
+      onComplete: () => setScramble(null),
     });
 
     return () => {
@@ -254,102 +214,6 @@ export default function MemberProfileClient({
       })
     );
   }, [momentsList, member]);
-
-  // ─── Interactive Draggable + 3D Gyro Tilt Studio Portrait Physics ───
-  const dragState = useRef({
-    active: false,
-    pointerId: -1,
-    startX: 0,
-    startY: 0,
-    lastX: 0,
-  });
-
-  const rawDragX = useMotionValue(0);
-  const rawDragY = useMotionValue(0);
-  const dragX = useSpring(rawDragX, { stiffness: 250, damping: 16, mass: 0.75 });
-  const dragY = useSpring(rawDragY, { stiffness: 250, damping: 16, mass: 0.75 });
-
-  const rawTiltX = useMotionValue(0);
-  const rawTiltY = useMotionValue(0);
-  const rawSwingZ = useMotionValue(0);
-  const tiltX = useSpring(rawTiltX, { stiffness: 210, damping: 20, mass: 0.55 });
-  const tiltY = useSpring(rawTiltY, { stiffness: 210, damping: 20, mass: 0.55 });
-  const swingZ = useSpring(rawSwingZ, { stiffness: 190, damping: 14, mass: 0.8 });
-
-  const sheenPos = useSpring(50, { stiffness: 190, damping: 24 });
-  const sheenAlpha = useSpring(0, { stiffness: 190, damping: 24 });
-  const sheenTransform = useTransform(
-    sheenPos,
-    (v) => `translate3d(${(v - 50) * 2.5}%, 0, 0) skewX(-20deg)`
-  );
-
-  const handlePortraitDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragState.current = {
-      active: true,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: e.clientX,
-    };
-    sheenAlpha.set(0.6);
-  };
-
-  const handlePortraitPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const ds = dragState.current;
-    if (ds.active) {
-      const dx = e.clientX - ds.startX;
-      const dy = e.clientY - ds.startY;
-      const stepX = e.clientX - ds.lastX;
-      ds.lastX = e.clientX;
-
-      const dampedX =
-        Math.sign(dx) * Math.min(120, Math.pow(Math.abs(dx), 0.84) * 1.5);
-      const dampedY =
-        Math.sign(dy) * Math.min(100, Math.pow(Math.abs(dy), 0.84) * 1.4);
-
-      rawDragX.set(dampedX);
-      rawDragY.set(dampedY);
-      rawSwingZ.set(Math.max(-14, Math.min(14, dampedX * 0.08 + stepX * 0.28)));
-      rawTiltY.set(Math.max(-20, Math.min(20, dampedX * 0.15)));
-      rawTiltX.set(Math.max(-18, Math.min(18, -dampedY * 0.14)));
-      sheenPos.set(50 + dampedX * 0.35);
-      return;
-    }
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    rawTiltX.set(-ny * 16);
-    rawTiltY.set(nx * 20);
-    rawSwingZ.set(nx * 2.2);
-    sheenPos.set((nx + 0.5) * 100);
-    sheenAlpha.set(0.48);
-  };
-
-  const handlePortraitUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const ds = dragState.current;
-    if (!ds.active) return;
-    if (e.currentTarget.hasPointerCapture(ds.pointerId)) {
-      e.currentTarget.releasePointerCapture(ds.pointerId);
-    }
-    ds.active = false;
-    rawDragX.set(0);
-    rawDragY.set(0);
-    rawSwingZ.set(0);
-    rawTiltX.set(0);
-    rawTiltY.set(0);
-    sheenAlpha.set(0);
-  };
-
-  const handlePortraitLeave = () => {
-    if (dragState.current.active) return;
-    rawTiltX.set(0);
-    rawTiltY.set(0);
-    rawSwingZ.set(0);
-    sheenAlpha.set(0);
-  };
 
   // ─── GSAP ScrollTrigger: Hero Watermark & Portrait Parallax + Horizontal 35mm Reel ───
   useEffect(() => {
@@ -414,7 +278,8 @@ export default function MemberProfileClient({
         }
       }
 
-      // 2. Pinned Horizontal 35mm Filmstrip Reel (on desktop when >= 3 moments)
+      if (!film) return;
+      // Pinned horizontal 35mm filmstrip for larger collections.
       const mm = gsap.matchMedia();
       mm.add("(min-width: 1024px)", () => {
         const reelSection = reelSectionRef.current;
@@ -478,6 +343,7 @@ export default function MemberProfileClient({
     });
 
     // Velocity-reactive skew on the filmstrip track as user scrolls
+    if (!film || featuredMoments.length < 3) return () => ctx.revert();
     let rafId: number;
     let currentSkew = 0;
     const updateVelocitySkew = () => {
@@ -501,7 +367,7 @@ export default function MemberProfileClient({
       cancelAnimationFrame(rafId);
       ctx.revert();
     };
-  }, [featuredMoments]);
+  }, [featuredMoments, film]);
 
   // Keyboard navigation for Lightbox
   useEffect(() => {
@@ -528,7 +394,11 @@ export default function MemberProfileClient({
   const igInfo = formatInstagramLink(member.instagram);
   const ghInfo = formatGithubLink(member.github);
   const webInfo = formatWebsiteLink(member.website);
-  const credentialCode = `KBRT · ${nicknameDisplay.toUpperCase()}`;
+  const stackSwitch = (
+    <button type="button" className="showStack" onClick={() => setFilm(false)}>
+      <Layers size={15} /> Photo stack
+    </button>
+  );
 
   const formatLocation = (loc: string, year: string) => {
     const cleanLoc = loc.split("//")[0].trim();
@@ -739,96 +609,7 @@ export default function MemberProfileClient({
                   ref={portraitScrollWrapRef}
                   className="w-full max-w-[430px] will-change-transform"
                 >
-                  <motion.div
-                    onPointerDown={handlePortraitDown}
-                    onPointerMove={handlePortraitPointerMove}
-                    onPointerUp={handlePortraitUp}
-                    onPointerCancel={handlePortraitUp}
-                    onPointerLeave={handlePortraitLeave}
-                    style={{
-                      x: dragX,
-                      y: dragY,
-                      rotateX: tiltX,
-                      rotateY: tiltY,
-                      rotateZ: swingZ,
-                    }}
-                    data-cursor="DRAG"
-                    className="relative w-full transform-style-3d will-change-transform select-none touch-pan-y cursor-grab active:cursor-grabbing"
-                  >
-                    {/* 3D Card Stock Core Backing */}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-[18px] bg-[#d4d6dc]"
-                    />
-
-                    {/* Framed Studio Portrait Print */}
-                    <div
-                      style={{ transform: "translateZ(4px)" }}
-                      className="relative rounded-[18px] bg-[#eff0f4] p-4 sm:p-5 flex flex-col gap-4 overflow-hidden"
-                    >
-                      {/* Dynamic Acrylic Light Sheen */}
-                      <motion.div
-                        aria-hidden="true"
-                        style={{
-                          opacity: sheenAlpha,
-                          transform: sheenTransform,
-                        }}
-                        className="pointer-events-none absolute -inset-y-16 left-1/3 w-32 bg-white/55 z-[25] will-change-transform"
-                      />
-
-                      {/* Top Credential Stamp */}
-                      <div
-                        style={{ transform: "translateZ(16px)" }}
-                        className="flex items-center justify-between text-[12px] text-[#52525b] px-1"
-                      >
-                        <div className="flex items-center gap-1.5 text-[#0c0c0c]">
-                          <span
-                            style={{ fontFamily: "var(--font-wordmark)" }}
-                            className="text-[20px] lowercase text-[#0c0c0c] leading-none"
-                          >
-                            kobrat
-                          </span>
-                        </div>
-                        <span className="tabular-nums font-medium">
-                          {credentialCode}
-                        </span>
-                      </div>
-
-                      {/* 3:4 High-Res Studio Portrait with Scroll Zoom-Out */}
-                      <div
-                        style={{ transform: "translateZ(24px)" }}
-                        className="relative w-full aspect-[3/4] rounded-[12px] bg-[#111] overflow-hidden"
-                      >
-                        <div
-                          ref={portraitInnerImgRef}
-                          className="relative w-full h-full will-change-transform"
-                        >
-                          <Image
-                            src={member.image}
-                            alt={fullNameDisplay}
-                            fill
-                            priority
-                            sizes="(max-width: 1024px) 90vw, 420px"
-                            draggable={false}
-                            className="object-cover object-center select-none pointer-events-none"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Bottom Barcode & Identity Footnote */}
-                      <div
-                        style={{ transform: "translateZ(16px)" }}
-                        className="flex items-center justify-between gap-3 px-1 pt-0.5"
-                      >
-                        <ProfileBarcode
-                          seed={`${member.id}-${fullNameDisplay}-${slug}`}
-                        />
-                        <span className="text-[12px] text-[#52525b] truncate">
-                          {fullNameDisplay}
-                        </span>
-                      </div>
-                    </div>
-                  </motion.div>
+                <MemberPass key={member.id} member={member} frames={featuredMoments} photoRef={portraitInnerImgRef} />
                 </div>
               </motion.div>
             </div>
@@ -838,11 +619,15 @@ export default function MemberProfileClient({
         {/* ═══════════════════════════════════════════════════════════════════ */}
         {/* SECTION 2: PINNED HORIZONTAL 35MM CINEMA REEL (ON SCROLL)          */}
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {featuredMoments.length >= 3 ? (
+        {!film ? (
+          <PhotoStack key={member.id} name={nicknameDisplay} frames={featuredMoments}
+            onInspect={setLightboxIndex} onFilm={() => setFilm(true)} />
+        ) : featuredMoments.length >= 3 ? (
+          <div>
           <section
             ref={reelSectionRef}
             aria-label={`Collective frames with ${nicknameDisplay}`}
-            className="relative w-full bg-[#0c0c0c] text-white py-16 lg:py-0 lg:h-dvh flex flex-col justify-center overflow-hidden select-none"
+            className="profileFilm relative w-full bg-[#0c0c0c] text-white py-16 lg:py-0 lg:h-dvh flex flex-col justify-center overflow-hidden select-none"
           >
             {/* Reel Top HUD Bar */}
             <div className="w-full max-w-[1380px] mx-auto px-[3vw] mb-8 lg:mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -857,7 +642,8 @@ export default function MemberProfileClient({
 
               <div className="flex items-center gap-6">
                 {/* Live Scroll Progress Track (Desktop) */}
-                <div className="hidden lg:flex items-center gap-3 text-[13px] text-white/70 tabular-nums">
+                {stackSwitch}
+                <div className="filmProgress hidden lg:flex items-center gap-3 text-[13px] text-white/70 tabular-nums">
                   <span>
                     {activeReelIdx} of {featuredMoments.length}
                   </span>
@@ -886,11 +672,18 @@ export default function MemberProfileClient({
             >
               <div
                 ref={reelTrackRef}
-                className="px-[3vw] lg:pl-[max(3vw,calc((100vw-1340px)/2+3vw))] flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-row gap-8 lg:gap-10 lg:w-max will-change-transform"
+                className="filmTrack px-[3vw] lg:pl-[max(3vw,calc((100vw-1340px)/2+3vw))] flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-row gap-8 lg:gap-10 lg:w-max will-change-transform"
               >
                 {featuredMoments.map((moment, idx) => (
                   <article
                     key={moment.id}
+                    tabIndex={0} role="button"
+                    onKeyDown={event => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setLightboxIndex(idx);
+                      }
+                    }}
                     onClick={() => setLightboxIndex(idx)}
                     data-cursor="VIEW"
                     className="group lg:w-[540px] xl:w-[600px] shrink-0 cursor-pointer"
@@ -937,6 +730,7 @@ export default function MemberProfileClient({
               </div>
             </div>
           </section>
+          </div>
         ) : featuredMoments.length > 0 ? (
           /* Fallback Diptych if Member Only Appears in 1-2 Frames */
           <section className="w-full bg-[#0c0c0c] text-white py-20 px-[3vw]">
@@ -948,6 +742,7 @@ export default function MemberProfileClient({
                 >
                   frames with {nicknameDisplay}
                 </h2>
+                {stackSwitch}
                 <TransitionLink
                   href="/gallery"
                   className="text-[14px] text-white underline underline-offset-4 hover:opacity-70 transition-opacity"
@@ -960,6 +755,13 @@ export default function MemberProfileClient({
                 {featuredMoments.map((moment, idx) => (
                   <article
                     key={moment.id}
+                    tabIndex={0} role="button"
+                    onKeyDown={event => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setLightboxIndex(idx);
+                      }
+                    }}
                     onClick={() => setLightboxIndex(idx)}
                     data-cursor="VIEW"
                     className="group cursor-pointer"

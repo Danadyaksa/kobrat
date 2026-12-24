@@ -1,0 +1,68 @@
+.memberPass {
+  display: block;
+  width: 100%;
+  container-type: inline-size;
+  perspective: 1150px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: pointer;
+  border-radius: 18px;
+  color: #17181b;
+  text-align: left;
+  outline-offset: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+.passRotor {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  transform-style: preserve-3d;
+  transition: transform .68s cubic-bezier(.2,.72,.18,1);
+}
+.memberPass[aria-pressed="true"] .passRotor { transform: rotateY(180deg); }
+.passFace {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 3.7cqw;
+  padding: 4.5cqw;
+  background: #eff0f4;
+  border-radius: 4.4cqw;
+  backface-visibility: hidden;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 #fff8, inset 0 0 0 1px #1111, 0 2px 0 #c5c7cd, 0 18px 32px -19px #15182b42;
+}
+.passFront { transform: translateZ(1px); }
+.passLine { display: flex; align-items: center; gap: 3cqw; padding: 0 1cqw; font-size: max(10px,2.85cqw); }
+.passLine > svg { flex: none; }
+.passWord { font: 5.4cqw/1.15 var(--font-wordmark); }
+.passCode, .passCaption { font: 500 max(9px,2.65cqw)/1.35 var(--font-geist-mono), monospace; letter-spacing: .06em; text-transform: uppercase; }
+.passCode, .passName { margin-left: auto; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; opacity: .8; }
+.passPhoto, .passPortrait { position: relative; display: block; width: 100%; height: 100%; }
+.passPhoto { aspect-ratio: 3/4; height: auto; background: #dbdde0; overflow: hidden; border-radius: 2.8cqw; }
+.passPortrait { will-change: transform; }
+.passBarcode { width: 23cqw; height: auto; opacity: .8; }
+.passFoil {
+  position: absolute; inset: 0; pointer-events: none;
+  background-size: 100% 100%, 260% 200%; mix-blend-mode: screen;
+}
+.passBack {
+  position: absolute; inset: 0; transform: rotateY(180deg) translateZ(1px);
+  grid-template-rows: auto 1fr auto;
+  color: white; background: radial-gradient(ellipse at top right, #36373d, #131416 62%);
+}
+.passStory {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  padding: 3cqw; min-height: 0; min-width: 0; border-block: 1px solid #ffffff32;
+}
+.passSeal {
+  border-radius: 50%; width: 16cqw; aspect-ratio: 1; display: grid; place-items: center;
+  background: repeating-radial-gradient(#fff1 0 1px, transparent 1px 3px), conic-gradient(from 40deg,#ebf9ff,#bfb5e5,#ecffd9,#a3cfea,#edd4e5,#ebf9ff);
+  color: #191a1d; font: 11cqw/1 var(--font-wordmark); margin-bottom: 6cqw;
+}
+.passAlias { font: 13cqw/1.25 var(--font-wordmark); text-transform: lowercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.passCaption { color: #b4b5be; margin: 6cqw 0 1.6cqw; }
+.passNote { font-size: 4.45cqw; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .passRotor { transition: none; }
+  .passFoil { display: none; }
+}

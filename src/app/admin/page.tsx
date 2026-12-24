@@ -9,6 +9,46 @@ import { Member, getMemberSlug } from "@/data/members";
 import { Moment } from "@/data/moments";
 import ThreePixelEye from "@/components/ThreePixelEye";
 import ImageCropperModal from "@/components/ImageCropperModal";
+import { Camera, Crop } from "lucide-react";
+import MemberPass from "@/components/MemberPass";
+import { usePreviewCleanup, useSaveStatus } from "./SaveStatus";
+import "./admin.css";
+
+function memberFields(member: Member) {
+  return {
+    name: member.name,
+    nickname: member.nickname,
+    instagram: member.instagram || "",
+    website: member.website || "",
+    github: member.github || "",
+    bio: member.bio || "",
+    funFact: member.funFact || "",
+  };
+}
+
+function momentFields(moment: Moment, members: Member[]) {
+  const validSlugs = new Set(
+    members.flatMap((m) => [
+      getMemberSlug(m).toLowerCase(),
+      (m.nickname || "").toLowerCase(),
+    ]).filter(Boolean)
+  );
+  const initialMembers = (Array.isArray(moment.members) ? moment.members : [])
+    .map((s) => s.toLowerCase().trim())
+    .filter((s) => validSlugs.has(s));
+  return {
+    title: moment.title,
+    category: moment.category || "STUDIO",
+    year: moment.year || "2025",
+    date: moment.date || "",
+    location: moment.location || "",
+    camera: moment.camera || "",
+    description: moment.description || "",
+    highlightSlot: (moment.highlightSlot as 1 | 2 | 3) || 0,
+    imageUrl: moment.image || "",
+    members: initialMembers,
+  };
+}
 
 function RollingText({ text }: { text: string }) {
   return (
@@ -41,23 +81,10 @@ function AdminContent() {
   const [loadingMembers, setLoadingMembers] = useState<boolean>(true);
   const [memberSearch, setMemberSearch] = useState<string>("" );
   const [editingMember, setEditingMember] = useState<Member | null>(null);
-  const [isMemberSaving, setIsMemberSaving] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const [memberFormData, setMemberFormData] = useState<{
-    name: string;
-    nickname: string;
-    instagram: string;
-    website: string;
-    github: string;
-    bio: string;
-  }>({
-    name: "",
-    nickname: "",
-    instagram: "",
-    website: "",
-    github: "",
-    bio: "",
+  const [memberFormData, setMemberFormData] = useState({
+    name: "", nickname: "", instagram: "", website: "", github: "", bio: "", funFact: "",
   });
 
   const [memberUploadedFile, setMemberUploadedFile] = useState<File | null>(null);
@@ -65,13 +92,13 @@ function AdminContent() {
   const [isMemberCropperOpen, setIsMemberCropperOpen] = useState<boolean>(false);
   const [rawMemberImageToCrop, setRawMemberImageToCrop] = useState<string | null>(null);
   const memberFileInputRef = useRef<HTMLInputElement>(null);
+  const quickPhotoTarget = useRef<Member | null>(null);
 
   // ─── Moments State ────────────────────────────────────────────────────────
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loadingMoments, setLoadingMoments] = useState<boolean>(true);
   const [momentSearch, setMomentSearch] = useState<string>("");
   const [editingMoment, setEditingMoment] = useState<Moment | null>(null);
-  const [isMomentSaving, setIsMomentSaving] = useState<boolean>(false);
 
   const [momentFormData, setMomentFormData] = useState<{
     title: string;
@@ -102,46 +129,65 @@ function AdminContent() {
   const [isMomentCropperOpen, setIsMomentCropperOpen] = useState<boolean>(false);
   const [rawMomentImageToCrop, setRawMomentImageToCrop] = useState<string | null>(null);
   const momentFileInputRef = useRef<HTMLInputElement>(null);
+  const memberDirty = !!editingMember && (!!memberUploadedFile ||
+    JSON.stringify(memberFormData) !== JSON.stringify(memberFields(editingMember)));
+  const momentDirty = !!editingMoment && (!!momentUploadedFile ||
+    JSON.stringify(momentFormData) !== JSON.stringify(momentFields(editingMoment, members)));
+  const dirty = memberDirty || momentDirty;
+  const save = useSaveStatus(dirty, isMemberCropperOpen || isMomentCropperOpen, () => {
+    if (editingMember) closeEditMemberModal();
+    else if (editingMoment) closeEditMomentModal();
+  });
+  const isMemberSaving = !!editingMember && save.busy;
+  const isMomentSaving = !!editingMoment && save.busy;
+  usePreviewCleanup(memberPreviewUrl);
+  usePreviewCleanup(rawMemberImageToCrop, memberPreviewUrl);
+  usePreviewCleanup(momentPreviewUrl);
+  usePreviewCleanup(rawMomentImageToCrop, momentPreviewUrl);
+
+  useEffect(() => {
+    if (!editingMember && !editingMoment) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [editingMember, editingMoment]);
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
       setToastMessage(null);
     }, 3500);
   };
 
   // ─── Load Data ────────────────────────────────────────────────────────────
-  const loadMembers = async () => {
-    try {
-      const res = await fetch("/api/members", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setMembers(data);
-      }
-    } catch (err) {
-      console.error("Error fetching members:", err);
-    } finally {
-      setLoadingMembers(false);
-    }
-  };
-
-  const loadMoments = async () => {
-    try {
-      const res = await fetch("/api/moments", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setMoments(data);
-      }
-    } catch (err) {
-      console.error("Error fetching moments:", err);
-    } finally {
-      setLoadingMoments(false);
-    }
-  };
-
+  const [loadError, setLoadError] = useState(false);
   useEffect(() => {
-    loadMembers();
-    loadMoments();
+    const controller = new AbortController();
+    async function getList<T>(path: string): Promise<T[]> {
+      const response = await fetch(path, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Gagal memuat data.");
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error("Format data tidak sesuai.");
+      return data;
+    }
+    Promise.all([getList<Member>("/api/members"), getList<Moment>("/api/moments")])
+      .then(([roster, archive]) => {
+        if (controller.signal.aborted) return;
+        setMembers(roster);
+        setMoments(archive);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true);
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setLoadingMembers(false);
+        setLoadingMoments(false);
+      });
+    return () => controller.abort();
   }, []);
 
   // Handle ?edit=id query param
@@ -159,20 +205,18 @@ function AdminContent() {
   // ─── Member Actions ───────────────────────────────────────────────────────
   const openEditMemberModal = (member: Member) => {
     setEditingMember(member);
-    setMemberFormData({
-      name: member.name,
-      nickname: member.nickname,
-      instagram: member.instagram || "",
-      website: member.website || "",
-      github: member.github || "",
-      bio: member.bio || "",
-    });
+    setMemberFormData(memberFields(member));
     setMemberPreviewUrl(member.image);
     setMemberUploadedFile(null);
   };
 
   const closeEditMemberModal = () => {
-    if (isMemberSaving) return;
+    if (isMemberSaving || (memberDirty && !window.confirm("Buang perubahan profil yang belum disimpan?"))) return;
+    dismissMember();
+  };
+
+  function dismissMember() {
+    save.reset();
     setEditingMember(null);
     setMemberUploadedFile(null);
     setMemberPreviewUrl("");
@@ -186,6 +230,8 @@ function AdminContent() {
   const handleMemberFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (quickPhotoTarget.current) openEditMemberModal(quickPhotoTarget.current);
+      quickPhotoTarget.current = null;
       const objectUrl = URL.createObjectURL(file);
       setRawMemberImageToCrop(objectUrl);
       setIsMemberCropperOpen(true);
@@ -198,30 +244,15 @@ function AdminContent() {
     setMemberPreviewUrl(croppedPreviewUrl);
     setIsMemberCropperOpen(false);
     setRawMemberImageToCrop(null);
-    showToast("Foto profil berhasil di-crop (3:4)");
+    save.reset();
+    showToast("Pratinjau foto diperbarui");
   };
 
   const handleMemberSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingMember) return;
-
-    setIsMemberSaving(true);
-    let finalImageUrl = editingMember.image;
-
+    if (!editingMember || !memberDirty || save.busy) return;
     try {
-      if (memberUploadedFile) {
-        const uploadForm = new FormData();
-        uploadForm.append("file", memberUploadedFile);
-
-        const uploadRes = await fetch("/api/upload", {
-          method: "POST",
-          body: uploadForm,
-        });
-
-        if (!uploadRes.ok) throw new Error("Gagal mengunggah foto profil");
-        const uploadData = await uploadRes.json();
-        finalImageUrl = uploadData.url;
-      }
+      const finalImageUrl = await save.prepare(memberUploadedFile, editingMember.image);
 
       const updatedMember: Member = {
         ...editingMember,
@@ -231,6 +262,7 @@ function AdminContent() {
         website: memberFormData.website.trim(),
         github: memberFormData.github.trim(),
         bio: memberFormData.bio.trim(),
+        funFact: memberFormData.funFact.trim(),
         image: finalImageUrl,
       };
 
@@ -240,47 +272,22 @@ function AdminContent() {
         body: JSON.stringify(updatedMember),
       });
 
-      if (!saveRes.ok) throw new Error("Gagal menyimpan data anggota");
+      if (!saveRes.ok) throw new Error(`Profil gagal disimpan (HTTP ${saveRes.status}). Periksa penyimpanan server.`);
       const saveData = await saveRes.json();
-      if (saveData.members) setMembers(saveData.members);
-      else await loadMembers();
+      if (!saveData.success || !Array.isArray(saveData.members)) throw new Error("Server belum mengonfirmasi penyimpanan profil.");
+      setMembers(saveData.members);
 
       showToast(`Berhasil menyimpan data ${updatedMember.name}`);
-      closeEditMemberModal();
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : "Gagal menyimpan data";
-      alert(errorMessage);
-    } finally {
-      setIsMemberSaving(false);
+      dismissMember();
+    } catch (err) {
+      save.failed(err);
     }
   };
 
   // ─── Moment Actions ───────────────────────────────────────────────────────
   const openEditMomentModal = (moment: Moment) => {
     setEditingMoment(moment);
-    // Sanitize initial members against active members list so phantom/dummy names are stripped immediately
-    const validSlugs = new Set(
-      members.flatMap((m) => [
-        getMemberSlug(m).toLowerCase(),
-        (m.nickname || "").toLowerCase(),
-      ]).filter(Boolean)
-    );
-    const initialMembers = (Array.isArray(moment.members) ? moment.members : [])
-      .map((s) => s.toLowerCase().trim())
-      .filter((s) => validSlugs.has(s));
-
-    setMomentFormData({
-      title: moment.title,
-      category: moment.category || "STUDIO",
-      year: moment.year || "2025",
-      date: moment.date || "",
-      location: moment.location || "",
-      camera: moment.camera || "",
-      description: moment.description || "",
-      highlightSlot: (moment.highlightSlot as 1 | 2 | 3) || 0,
-      imageUrl: moment.image || "",
-      members: initialMembers,
-    });
+    setMomentFormData(momentFields(moment, members));
     setMomentPreviewUrl(moment.image);
     setMomentUploadedFile(null);
   };
@@ -300,11 +307,11 @@ function AdminContent() {
         throw new Error(errData.error || "Gagal menghapus moment");
       }
       const data = await res.json();
-      if (data.moments) setMoments(data.moments);
-      else await loadMoments();
+      if (!data.success || !Array.isArray(data.moments)) throw new Error("Penghapusan belum dikonfirmasi server.");
+      setMoments(data.moments);
 
       showToast(`Moment "${momentTitle}" berhasil dihapus`);
-      closeEditMomentModal();
+      dismissMoment();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Gagal menghapus moment";
       alert(msg);
@@ -312,7 +319,12 @@ function AdminContent() {
   };
 
   const closeEditMomentModal = () => {
-    if (isMomentSaving) return;
+    if (isMomentSaving || (momentDirty && !window.confirm("Buang perubahan galeri yang belum disimpan?"))) return;
+    dismissMoment();
+  };
+
+  function dismissMoment() {
+    save.reset();
     setEditingMoment(null);
     setMomentUploadedFile(null);
     setMomentPreviewUrl("");
@@ -338,32 +350,15 @@ function AdminContent() {
     setMomentFormData((prev) => ({ ...prev, imageUrl: croppedPreviewUrl }));
     setIsMomentCropperOpen(false);
     setRawMomentImageToCrop(null);
-    showToast("Foto moment berhasil disesuaikan (16:9)");
+    save.reset();
+    showToast("Pratinjau foto diperbarui");
   };
 
   const handleMomentSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingMoment) return;
-
-    setIsMomentSaving(true);
-    let finalImageUrl = editingMoment.image;
-
+    if (!editingMoment || !momentDirty || save.busy) return;
     try {
-      if (momentUploadedFile) {
-        const uploadForm = new FormData();
-        uploadForm.append("file", momentUploadedFile);
-
-        const uploadRes = await fetch("/api/upload", {
-          method: "POST",
-          body: uploadForm,
-        });
-
-        if (!uploadRes.ok) throw new Error("Gagal mengunggah foto moment");
-        const uploadData = await uploadRes.json();
-        finalImageUrl = uploadData.url;
-      } else if (momentPreviewUrl && !momentPreviewUrl.startsWith("blob:")) {
-        finalImageUrl = momentPreviewUrl;
-      }
+      const finalImageUrl = await save.prepare(momentUploadedFile, momentPreviewUrl || editingMoment.image);
 
       // Automatically derive year from date (e.g. "OCTOBER 14, 2024" -> "2024") if present, or keep existing year
       const parsedYear =
@@ -409,18 +404,15 @@ function AdminContent() {
         body: JSON.stringify(updatedMoment),
       });
 
-      if (!saveRes.ok) throw new Error("Gagal menyimpan moment");
+      if (!saveRes.ok) throw new Error(`Moment gagal disimpan (HTTP ${saveRes.status}). Periksa penyimpanan server.`);
       const saveData = await saveRes.json();
-      if (saveData.moments) setMoments(saveData.moments);
-      else await loadMoments();
+      if (!saveData.success || !Array.isArray(saveData.moments)) throw new Error("Server belum mengonfirmasi penyimpanan moment.");
+      setMoments(saveData.moments);
 
       showToast(`Berhasil menyimpan moment "${updatedMoment.title}"`);
-      closeEditMomentModal();
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : "Gagal menyimpan moment";
-      alert(errorMessage);
-    } finally {
-      setIsMomentSaving(false);
+      dismissMoment();
+    } catch (err) {
+      save.failed(err);
     }
   };
 
@@ -453,6 +445,9 @@ function AdminContent() {
 
   return (
     <div className="relative min-h-screen bg-[#fafafa] text-[#0c0c0c] flex flex-col selection:bg-[#0c0c0c] selection:text-white cursor-default">
+      <input ref={memberFileInputRef} type="file" accept="image/jpeg,image/png,image/webp"
+        onChange={handleMemberFileChange} hidden />
+      <div inert={!!editingMember || !!editingMoment} className="flex flex-col flex-1">
       {/* Top Header */}
       <header className="sticky top-0 z-[70] bg-white/90 backdrop-blur-md border-b border-[#e5e7eb]">
         <div className="h-[56px] px-[3vw] grid grid-cols-[1fr_auto_1fr] items-center gap-4">
@@ -478,9 +473,8 @@ function AdminContent() {
 
           {/* Center Status Badge */}
           <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#767676] select-none hidden sm:flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
             <span>
-              SYSTEM ACTIVE // {members.length} MEMBERS // {moments.length} MOMENTS
+              {loadingMembers || loadingMoments ? "MEMUAT…" : `${members.length} MEMBERS / ${moments.length} MOMENTS`}
             </span>
           </div>
 
@@ -497,6 +491,11 @@ function AdminContent() {
 
       {/* Main Container */}
       <main className="flex-1 w-full max-w-[1300px] mx-auto px-6 md:px-10 py-8">
+        {loadError && (
+          <div role="alert" className="p-4 mb-6 rounded-lg bg-red-50 text-sm text-red-900">
+            Data belum bisa dimuat. <button className="underline cursor-pointer" onClick={() => window.location.reload()}>Coba lagi</button>
+          </div>
+        )}
         {/* Navigation Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-[#e5e7eb]">
           <div className="inline-flex p-1 rounded-lg bg-[#f0f0f2] border border-[#e4e4e7]">
@@ -589,7 +588,7 @@ function AdminContent() {
                 member dashboard
               </h1>
               <p className="text-[13px] font-mono text-[#767676] mt-1">
-                Update member portraits (3:4 ratio), names, and profiles in real-time.
+                Pilih foto untuk menggantinya, atau buka Edit untuk mengubah profil dan melihat kartu.
               </p>
             </div>
 
@@ -623,7 +622,14 @@ function AdminContent() {
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                           className="object-cover group-hover:scale-105 transition-transform duration-500"
                         />
-                      </div>
+                      <button type="button" className="quickPhoto" aria-label={`Ganti foto ${member.nickname}`}
+                        onClick={() => {
+                          quickPhotoTarget.current = member;
+                          memberFileInputRef.current?.click();
+                        }}>
+                        <span><Camera size={15} /> Ganti foto</span>
+                      </button>
+                    </div>
 
                       {/* Member Meta */}
                       <div className="space-y-1">
@@ -979,13 +985,14 @@ function AdminContent() {
           </div>
         )}
       </main>
+      </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {/* MODAL: EDIT MEMBER PROFILE */}
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {editingMember && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
+          <div data-lenis-prevent inert={isMemberCropperOpen} className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -999,7 +1006,8 @@ function AdminContent() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-full max-w-[640px] max-h-[92vh] bg-white rounded-[10px] shadow-[0_25px_60px_rgba(0,0,0,0.22)] border border-[#e5e7eb] flex flex-col z-10 overflow-hidden"
+              role="dialog" aria-modal="true" aria-label="Edit profil anggota"
+              className="adminEditor relative w-full max-w-[900px] max-h-[92dvh] bg-white rounded-xl shadow-2xl border border-[#e5e7eb] flex flex-col z-10 overflow-hidden"
             >
               <div className="shrink-0 px-6 sm:px-8 py-4 sm:py-5 border-b border-[#e5e7eb] flex items-start justify-between gap-4 bg-white">
                 <div>
@@ -1016,6 +1024,7 @@ function AdminContent() {
 
                 <button
                   type="button"
+                  aria-label="Tutup editor profil"
                   onClick={closeEditMemberModal}
                   disabled={isMemberSaving}
                   className="w-8 h-8 rounded-full border border-[#e5e7eb] hover:bg-[#f4f4f5] text-[#767676] hover:text-[#0c0c0c] flex items-center justify-center font-mono text-[12px] transition-colors"
@@ -1027,90 +1036,37 @@ function AdminContent() {
               <form
                 id="edit-member-form"
                 onSubmit={handleMemberSave}
-                className="flex-1 overflow-y-auto px-6 sm:px-8 py-5 space-y-5"
+                className="memberEditorBody" inert={save.busy || isMemberCropperOpen}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676]">
-                      FOTO PROFIL // 3:4 PORTRAIT
-                    </label>
-                    <span className="text-[9px] font-mono text-[#a1a1aa] uppercase">
-                      RATIO: 3:4
-                    </span>
+                <aside className="livePreview">
+                  <span className="editorCaption">Pratinjau kartu</span>
+                  <MemberPass preview member={{ ...editingMember, ...memberFormData, image: memberPreviewUrl }}
+                    frames={moments.filter(m => m.members.includes(getMemberSlug(editingMember)))} />
+                  <span className="previewHint">Klik kartu untuk membalik</span>
+                </aside>
+                <div className="editorFields space-y-4">
+                  <div className="photoTools">
+                    <button type="button" onClick={() => {
+                      quickPhotoTarget.current = null;
+                      memberFileInputRef.current?.click();
+                    }}><Camera size={15} /> Ganti foto</button>
+                    {memberPreviewUrl && (
+                      <button type="button" onClick={() => {
+                        setRawMemberImageToCrop(memberPreviewUrl);
+                        setIsMemberCropperOpen(true);
+                      }}><Crop size={14} /> Atur crop</button>
+                    )}
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-[130px_1fr] gap-4 sm:gap-5 items-start bg-[#f9fafb] border border-[#e5e7eb] rounded-[8px] p-4">
-                    <div
-                      onClick={() => memberFileInputRef.current?.click()}
-                      className="group relative w-full aspect-[3/4] max-w-[130px] mx-auto sm:mx-0 rounded-[6px] overflow-hidden bg-[#f4f4f5] border border-[#e5e7eb] shadow-sm cursor-pointer"
-                      title="Klik untuk memilih foto"
-                    >
-                      {memberPreviewUrl ? (
-                        <Image
-                          src={memberPreviewUrl}
-                          alt="Preview"
-                          fill
-                          className="object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-[10px] font-mono text-[#a1a1aa] gap-1 p-2 text-center">
-                          <span>NO PHOTO</span>
-                        </div>
-                      )}
-
-                      <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 p-2 text-center text-white">
-                        <span className="text-[15px]">📷</span>
-                        <span className="font-mono text-[9px] uppercase tracking-[0.06em] font-medium leading-tight">
-                          GANTI FOTO
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 flex flex-col justify-center">
-                      <input
-                        ref={memberFileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleMemberFileChange}
-                        className="hidden"
-                      />
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => memberFileInputRef.current?.click()}
-                          className="h-[36px] px-4 rounded-[5px] bg-[#0c0c0c] hover:bg-[#27272a] text-white font-mono text-[11px] uppercase tracking-[0.06em] font-medium flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
-                        >
-                          <span>📁 PILIH FOTO DARI KOMPUTER</span>
-                        </button>
-
-                        {memberPreviewUrl && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRawMemberImageToCrop(memberPreviewUrl);
-                              setIsMemberCropperOpen(true);
-                            }}
-                            className="h-[36px] px-3.5 rounded-[5px] border border-[#d4d4d8] hover:border-[#0c0c0c] bg-white text-[#0c0c0c] font-mono text-[10px] uppercase tracking-[0.06em] flex items-center gap-1.5 cursor-pointer transition-colors"
-                          >
-                            <span>✂ SESUAIKAN CROP</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="font-mono text-[10px] text-[#71717a]">
-                        {memberUploadedFile
-                          ? `✓ ${memberUploadedFile.name} (siap disimpan)`
-                          : "Format JPG, PNG, WEBP. Otomatis membuka crop 3:4."}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  <p className="previewHint">
+                    {memberUploadedFile
+                      ? `JPG · ${Math.ceil(memberUploadedFile.size / 1024)} KB · Foto baru`
+                      : "JPG, PNG, atau WebP. Rasio kartu 3:4."}
+                  </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676] mb-1.5">
-                      NAMA PANGGILAN (TAMPIL BESAR DI KARTU) *
+                      NAMA PANGGILAN *
                     </label>
                     <input
                       type="text"
@@ -1126,7 +1082,7 @@ function AdminContent() {
 
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676] mb-1.5">
-                      NAMA PANJANG (TAMPIL KECIL DI BAWAH) *
+                      NAMA LENGKAP *
                     </label>
                     <input
                       type="text"
@@ -1202,12 +1158,17 @@ function AdminContent() {
                     className="w-full p-3 bg-white border border-[#e5e7eb] rounded-[5px] text-[13px] text-[#0c0c0c] focus:outline-none focus:border-[#0c0c0c] transition-colors resize-none"
                   />
                 </div>
-              </form>
-
-              <div className="shrink-0 px-6 sm:px-8 py-4 bg-[#fbfbfb] border-t border-[#e5e7eb] flex items-center justify-between gap-3 z-20">
-                <div className="font-mono text-[10px] text-[#767676] uppercase hidden sm:block">
-                  {memberUploadedFile ? "● FOTO BARU SIAP SIMPAN" : "DATA SIAP DISIMPAN"}
+                <label className="block">
+                  <span className="editorCaption">Fakta unik · belakang kartu</span>
+                  <textarea rows={2} maxLength={120} value={memberFormData.funFact}
+                    onChange={e => setMemberFormData({ ...memberFormData, funFact: e.target.value })}
+                    placeholder="Kosongkan untuk memakai bio atau momen dari galeri."
+                    className="mt-1.5 w-full p-3 bg-white border border-[#e5e7eb] rounded-[5px] text-[13px] focus:border-black resize-none" />
+                </label>
                 </div>
+              </form>
+              <div className="editorActions">
+                {save.status}
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
                   <button
@@ -1222,7 +1183,7 @@ function AdminContent() {
                   <button
                     type="submit"
                     form="edit-member-form"
-                    disabled={isMemberSaving}
+                    disabled={!memberDirty || isMemberSaving}
                     className="h-[40px] px-7 rounded-[5px] bg-[#0c0c0c] hover:bg-[#27272a] text-white text-[11px] font-mono uppercase tracking-[0.06em] font-medium transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
                     {isMemberSaving && (
@@ -1242,7 +1203,7 @@ function AdminContent() {
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {editingMoment && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
+          <div data-lenis-prevent inert={isMomentCropperOpen} className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1256,7 +1217,8 @@ function AdminContent() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-full max-w-[720px] max-h-[92vh] bg-white rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.25)] border border-[#e5e7eb] flex flex-col z-10 overflow-hidden"
+              role="dialog" aria-modal="true" aria-label="Edit foto galeri"
+              className="relative w-full max-w-[720px] max-h-[92dvh] bg-white rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.25)] border border-[#e5e7eb] flex flex-col z-10 overflow-hidden"
             >
               {/* Modal Header */}
               <div className="shrink-0 px-6 sm:px-8 py-4 sm:py-5 border-b border-[#e5e7eb] flex items-start justify-between gap-4 bg-white">
@@ -1274,6 +1236,7 @@ function AdminContent() {
 
                 <button
                   type="button"
+                  aria-label="Tutup editor galeri"
                   onClick={closeEditMomentModal}
                   disabled={isMomentSaving}
                   className="w-8 h-8 rounded-full border border-[#e5e7eb] hover:bg-[#f4f4f5] text-[#767676] hover:text-[#0c0c0c] flex items-center justify-center font-mono text-[12px] transition-colors"
@@ -1284,6 +1247,7 @@ function AdminContent() {
 
               {/* Form Body */}
               <form
+                inert={save.busy || isMomentCropperOpen}
                 id="edit-moment-form"
                 onSubmit={handleMomentSave}
                 className="flex-1 overflow-y-auto px-6 sm:px-8 py-5 space-y-6"
@@ -1587,7 +1551,8 @@ function AdminContent() {
               </form>
 
               {/* Modal Sticky Footer */}
-              <div className="shrink-0 px-6 sm:px-8 py-4 bg-[#fbfbfb] border-t border-[#e5e7eb] flex items-center justify-between gap-3 z-20">
+              <div className="editorActions galleryActions">
+                {save.status}
                 {/* Delete Button */}
                 <button
                   type="button"
@@ -1597,7 +1562,7 @@ function AdminContent() {
                   disabled={isMomentSaving}
                   className="h-[40px] px-4 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-[11px] font-mono uppercase tracking-[0.04em] transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  <span>🗑 HAPUS MOMENT</span>
+                  <span>Hapus</span>
                 </button>
 
                 <div className="flex items-center gap-3">
@@ -1613,7 +1578,7 @@ function AdminContent() {
                   <button
                     type="submit"
                     form="edit-moment-form"
-                    disabled={isMomentSaving}
+                    disabled={!momentDirty || isMomentSaving}
                     className="h-[40px] px-7 rounded-lg bg-[#0c0c0c] hover:bg-[#27272a] text-white text-[11px] font-mono uppercase tracking-[0.06em] font-medium transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
                     {isMomentSaving && (
@@ -1667,6 +1632,7 @@ function AdminContent() {
             initial={{ opacity: 0, y: 24, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            role="status"
             className="fixed bottom-6 right-6 z-[120] bg-[#0c0c0c] text-white px-4 py-2.5 rounded-[6px] shadow-[0_12px_32px_rgba(0,0,0,0.2)] flex items-center gap-3 border border-white/10"
           >
             <ThreePixelEye size={12} />

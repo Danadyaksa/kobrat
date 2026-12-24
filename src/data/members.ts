@@ -10,6 +10,7 @@ export interface Member {
   website?: string;
   github?: string;
   bio?: string;
+  funFact?: string;
   location?: string;
 }
 
