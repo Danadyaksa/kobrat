@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSelectedLayoutSegment } from "next/navigation";
 import gsap from "gsap";
 import ThreePixelEye from "./ThreePixelEye";
 import { usePageTransition } from "./PageTransition";
@@ -9,7 +10,13 @@ interface CustomCursorProps {
   isDark?: boolean;
 }
 
-export default function CustomCursor({ isDark = false }: CustomCursorProps) {
+export default function CustomCursor(props: CustomCursorProps) {
+  const segment = useSelectedLayoutSegment();
+  if (segment === "admin") return null;
+  return <PublicCursor {...props} />;
+}
+
+function PublicCursor({ isDark = false }: CustomCursorProps) {
   const { isTransitioning, introSeen } = usePageTransition();
   const [isHomePreloader, setIsHomePreloader] = useState(false);
   const dotWrapRef = useRef<HTMLDivElement>(null);
@@ -186,6 +193,7 @@ export default function CustomCursor({ isDark = false }: CustomCursorProps) {
       {/* Default Soft Dot / Circular Translucent Lens on Link Hover */}
       <div
         ref={dotWrapRef}
+        data-kobrat-cursor=""
         style={{ visibility: "hidden" }}
         className="fixed top-0 left-0 pointer-events-none z-[99998] will-change-transform hidden md:flex items-center justify-center opacity-0"
       >

@@ -135,23 +135,16 @@ body {
 }
 
 
-/* Completely hide native OS/Windows cursor on mouse devices so only custom dot is visible */
-@media (hover: hover) and (pointer: fine) {
-  html,
-  body,
-  body *,
-  a,
-  button,
-  [role="button"],
-  .cursor-pointer,
-  .cursor-default {
+/* Only suppress the system pointer while the public cursor is mounted and visible. */
+@media (min-width: 48rem) and (hover: hover) and (pointer: fine) {
+  html:has([data-kobrat-cursor]),
+  html:has([data-kobrat-cursor]) body,
+  html:has([data-kobrat-cursor]) body * {
     cursor: none !important;
   }
 
   /* Keep native text selection cursor in form inputs */
-  input,
-  textarea,
-  [contenteditable="true"] {
+  html:has([data-kobrat-cursor]) :is(input, textarea, [contenteditable="true"]) {
     cursor: text !important;
   }
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import SmoothScroll from "@/components/SmoothScroll";
 import PageTransitionProvider from "@/components/PageTransition";
@@ -31,7 +32,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh bg-white text-[#0c0c0c] flex flex-col font-sans selection:bg-[#0c0c0c] selection:text-white">
         <PageTransitionProvider>
           <ExperienceProvider>
-            <CustomCursor />
+            <Suspense fallback={null}>
+              <CustomCursor />
+            </Suspense>
             <SmoothScroll>{children}</SmoothScroll>
           </ExperienceProvider>
         </PageTransitionProvider>

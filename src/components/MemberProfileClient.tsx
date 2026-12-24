@@ -12,6 +12,7 @@ import {
   useTransform,
 } from "motion/react";
 import Header from "@/components/Header";
+import SiteFooter from "@/components/SiteFooter";
 import TransitionLink from "@/components/TransitionLink";
 import { getLenis } from "@/components/SmoothScroll";
 import {
@@ -781,13 +782,6 @@ export default function MemberProfileClient({
                         className="flex items-center justify-between text-[12px] text-[#52525b] px-1"
                       >
                         <div className="flex items-center gap-1.5 text-[#0c0c0c]">
-                          <Image
-                            src="/logo.png"
-                            alt="kobrat"
-                            width={22}
-                            height={22}
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                          />
                           <span
                             style={{ fontFamily: "var(--font-wordmark)" }}
                             className="text-[20px] lowercase text-[#0c0c0c] leading-none"
@@ -1137,38 +1131,7 @@ export default function MemberProfileClient({
         </section>
       </main>
 
-      {/* ─── Designed Footer Close ─── */}
-      <footer className="w-full bg-[#f4f5f7] px-4 sm:px-[3vw] py-10 sm:py-16">
-        <div className="max-w-[1340px] mx-auto flex flex-col md:flex-row items-start md:items-end justify-between gap-6 sm:gap-8">
-          <div>
-            <TransitionLink
-              href="/"
-              style={{ fontFamily: "var(--font-wordmark)" }}
-              className="text-[clamp(42px,9vw,112px)] lowercase text-[#0c0c0c] leading-[1.12] inline-block hover:opacity-70 transition-opacity"
-            >
-              kobrat
-            </TransitionLink>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-[13px] sm:text-[14px] text-[#0c0c0c]">
-            <TransitionLink href="/" className="underline hover:opacity-65">
-              Back to home
-            </TransitionLink>
-            <TransitionLink
-              href="/members"
-              className="underline hover:opacity-65"
-            >
-              All members
-            </TransitionLink>
-            <TransitionLink
-              href="/gallery"
-              className="underline hover:opacity-65"
-            >
-              Collective gallery
-            </TransitionLink>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
 
       {/* ─── Fullscreen Lightbox for Member's Collective Frames ─── */}
       <AnimatePresence>
