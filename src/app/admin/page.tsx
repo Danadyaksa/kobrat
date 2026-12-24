@@ -12,6 +12,7 @@ import ImageCropperModal from "@/components/ImageCropperModal";
 import { Camera, Crop } from "lucide-react";
 import MemberPass from "@/components/MemberPass";
 import { usePreviewCleanup, useSaveStatus } from "./SaveStatus";
+import AdminGate from "./AdminGate";
 import "./admin.css";
 
 function memberFields(member: Member) {
@@ -66,7 +67,12 @@ function RollingText({ text }: { text: string }) {
 }
 
 
-function AdminContent() {
+async function saveError(response: Response) {
+  const data = await response.json().catch(() => null);
+  return new Error(data?.error || `Gagal menyimpan (HTTP ${response.status}). Coba lagi.`);
+}
+
+function AdminContent({ logout }: { logout?: () => void }) {
   const searchParams = useSearchParams();
   const editQueryId = searchParams.get("edit");
   const tabQuery = searchParams.get("tab");
@@ -272,7 +278,7 @@ function AdminContent() {
         body: JSON.stringify(updatedMember),
       });
 
-      if (!saveRes.ok) throw new Error(`Profil gagal disimpan (HTTP ${saveRes.status}). Periksa penyimpanan server.`);
+      if (!saveRes.ok) throw await saveError(saveRes);
       const saveData = await saveRes.json();
       if (!saveData.success || !Array.isArray(saveData.members)) throw new Error("Server belum mengonfirmasi penyimpanan profil.");
       setMembers(saveData.members);
@@ -404,7 +410,7 @@ function AdminContent() {
         body: JSON.stringify(updatedMoment),
       });
 
-      if (!saveRes.ok) throw new Error(`Moment gagal disimpan (HTTP ${saveRes.status}). Periksa penyimpanan server.`);
+      if (!saveRes.ok) throw await saveError(saveRes);
       const saveData = await saveRes.json();
       if (!saveData.success || !Array.isArray(saveData.moments)) throw new Error("Server belum mengonfirmasi penyimpanan moment.");
       setMoments(saveData.moments);
@@ -479,8 +485,9 @@ function AdminContent() {
           </div>
 
           {/* Right Action */}
-          <div className="justify-self-end flex items-center gap-4">
-            <TransitionLink href="/" className="nav-item text-[#0c0c0c]">
+          <div className="justify-self-end flex items-center gap-3">
+            {logout && <button type="button" onClick={logout} className="text-[11px] font-mono uppercase cursor-pointer hover:underline">Keluar</button>}
+            <TransitionLink href="/" className="nav-item text-[#0c0c0c] max-sm:!hidden">
               <span className="sr-only">Live Site</span>
               <RollingText text="VIEW LIVE SITE" />
               <span className="text-[10px] ml-1">↗</span>
@@ -1655,7 +1662,7 @@ export default function AdminPage() {
         </div>
       }
     >
-      <AdminContent />
+      <AdminGate>{logout => <AdminContent logout={logout} />}</AdminGate>
     </Suspense>
   );
 }

@@ -99,24 +99,3 @@ export function formatWebsiteLink(raw?: string): {
   if (!label) return null;
   return { href, label };
 }
-
-export async function getMembers(): Promise<Member[]> {
-  if (typeof window === "undefined") {
-    try {
-      const fs = await import("fs/promises");
-      const path = await import("path");
-      const rootPath = path.join(process.cwd(), "data", "members.json");
-      const srcPath = path.join(process.cwd(), "src", "data", "members.json");
-      try {
-        const data = await fs.readFile(rootPath, "utf-8");
-        return JSON.parse(data) as Member[];
-      } catch {
-        const data = await fs.readFile(srcPath, "utf-8");
-        return JSON.parse(data) as Member[];
-      }
-    } catch {
-      return members;
-    }
-  }
-  return members;
-}

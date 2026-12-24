@@ -1,54 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs/promises";
-import path from "path";
-import { Member } from "@/data/members";
-
-const ROOT_MEMBERS_PATH = path.join(process.cwd(), "data", "members.json");
-const SRC_MEMBERS_PATH = path.join(process.cwd(), "src", "data", "members.json");
-
-async function getMembersFilePath(): Promise<string> {
-  try {
-    await fs.access(ROOT_MEMBERS_PATH);
-    return ROOT_MEMBERS_PATH;
-  } catch {
-    return SRC_MEMBERS_PATH;
-  }
-}
+import { requireAdmin } from "@/server/admin";
+import { readCollection, serveCollection, storageError, writeCollection } from "@/server/storage";
 
 export async function GET() {
-  try {
-    const filePath = await getMembersFilePath();
-    const fileContent = await fs.readFile(filePath, "utf-8");
-    const members: Member[] = JSON.parse(fileContent);
-    return NextResponse.json(members, {
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
-      },
-    });
-  } catch (err) {
-    console.error("Failed to read members file:", err);
-    return NextResponse.json({ error: "Failed to read members" }, { status: 500 });
-  }
+  return serveCollection("members");
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
-
-    // Read current data
-    const filePath = await getMembersFilePath();
-    let currentMembers: Member[] = [];
-    try {
-      const fileContent = await fs.readFile(filePath, "utf-8");
-      currentMembers = JSON.parse(fileContent);
-    } catch {
-      currentMembers = [];
-    }
+    const { data, etag } = await readCollection("members");
+    let currentMembers = data;
 
     if (Array.isArray(body)) {
       // Direct array replacement
       currentMembers = body;
-    } else if (body.id) {
+    } else if (body?.id) {
       // Single member update
       const index = currentMembers.findIndex((m) => m.id === Number(body.id));
       if (index !== -1) {
@@ -67,15 +36,13 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    // Save to ROOT data file (outside src) so Turbopack dev watcher never triggers Fast Refresh
-    await fs.writeFile(ROOT_MEMBERS_PATH, JSON.stringify(currentMembers, null, 2), "utf-8");
+    await writeCollection("members", currentMembers, etag);
 
     return NextResponse.json({
       success: true,
       members: currentMembers,
     });
   } catch (err) {
-    console.error("Failed to update members:", err);
-    return NextResponse.json({ error: "Failed to update members" }, { status: 500 });
+    return storageError(err);
   }
 }

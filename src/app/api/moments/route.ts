@@ -1,90 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs/promises";
-import path from "path";
-import { Moment } from "@/data/moments";
-
-const ROOT_MOMENTS_PATH = path.join(process.cwd(), "data", "moments.json");
-const SRC_MOMENTS_PATH = path.join(process.cwd(), "src", "data", "moments.json");
-
-const ROOT_MEMBERS_PATH = path.join(process.cwd(), "data", "members.json");
-const SRC_MEMBERS_PATH = path.join(process.cwd(), "src", "data", "members.json");
-
-async function getMomentsFilePath(): Promise<string> {
-  try {
-    await fs.access(ROOT_MOMENTS_PATH);
-    return ROOT_MOMENTS_PATH;
-  } catch {
-    return SRC_MOMENTS_PATH;
-  }
-}
-
-async function getMembersFilePath(): Promise<string> {
-  try {
-    await fs.access(ROOT_MEMBERS_PATH);
-    return ROOT_MEMBERS_PATH;
-  } catch {
-    return SRC_MEMBERS_PATH;
-  }
-}
+import { requireAdmin } from "@/server/admin";
+import { readCollection, serveCollection, storageError, writeCollection } from "@/server/storage";
+import type { Moment } from "@/data/moments";
 
 async function sanitizeMomentsMembers(momentsList: Moment[]): Promise<Moment[]> {
-  try {
-    const memFilePath = await getMembersFilePath();
-    const rawMembers = await fs.readFile(memFilePath, "utf-8");
-    const membersList: Array<{ name: string; nickname?: string }> = JSON.parse(rawMembers);
-    const validSlugs = new Set<string>();
-    for (const m of membersList) {
-      const src = (m.nickname || m.name || "").trim().toLowerCase();
-      const slug = src.replace(/[^\w\s-]/g, "").replace(/\s+/g, "-");
-      if (slug) validSlugs.add(slug);
-      if (m.nickname) validSlugs.add(m.nickname.trim().toLowerCase());
-    }
-    return momentsList.map((m) => {
-      const cleaned = Array.isArray(m.members)
-        ? Array.from(
-            new Set(
-              m.members
-                .map((s) => s.toLowerCase().trim())
-                .filter((s) => validSlugs.has(s))
-            )
-          )
-        : [];
-      return { ...m, members: cleaned };
-    });
-  } catch {
-    return momentsList;
+  const { data: membersList } = await readCollection("members");
+  const validSlugs = new Set<string>();
+  for (const m of membersList) {
+    const src = (m.nickname || m.name || "").trim().toLowerCase();
+    const slug = src.replace(/[^\w\s-]/g, "").replace(/\s+/g, "-");
+    if (slug) validSlugs.add(slug);
+    if (m.nickname) validSlugs.add(m.nickname.trim().toLowerCase());
   }
+  return momentsList.map((m) => {
+    const cleaned = Array.isArray(m.members)
+      ? Array.from(
+          new Set(
+            m.members
+              .map((s) => s.toLowerCase().trim())
+              .filter((s) => validSlugs.has(s))
+          )
+        )
+      : [];
+    return { ...m, members: cleaned };
+  });
 }
 
 export async function GET() {
-  try {
-    const filePath = await getMomentsFilePath();
-    const fileContent = await fs.readFile(filePath, "utf-8");
-    const moments: Moment[] = JSON.parse(fileContent);
-    return NextResponse.json(moments, {
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
-      },
-    });
-  } catch (err) {
-    console.error("Failed to read moments file:", err);
-    return NextResponse.json({ error: "Failed to read moments" }, { status: 500 });
-  }
+  return serveCollection("moments");
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
-
-    // Read current data
-    const filePath = await getMomentsFilePath();
-    let currentMoments: Moment[] = [];
-    try {
-      const fileContent = await fs.readFile(filePath, "utf-8");
-      currentMoments = JSON.parse(fileContent);
-    } catch {
-      currentMoments = [];
-    }
+    const { data, etag } = await readCollection("moments");
+    let currentMoments = data;
 
     if (Array.isArray(body)) {
       // Direct array replacement
@@ -121,20 +73,20 @@ export async function PUT(req: NextRequest) {
     // Sanitize member tags against actual members
     currentMoments = await sanitizeMomentsMembers(currentMoments);
 
-    // Save to ROOT data file (outside src) so Turbopack dev watcher never triggers Fast Refresh
-    await fs.writeFile(ROOT_MOMENTS_PATH, JSON.stringify(currentMoments, null, 2), "utf-8");
+    await writeCollection("moments", currentMoments, etag);
 
     return NextResponse.json({
       success: true,
       moments: currentMoments,
     });
   } catch (err) {
-    console.error("Failed to update moments:", err);
-    return NextResponse.json({ error: "Failed to update moments" }, { status: 500 });
+    return storageError(err);
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const idParam = searchParams.get("id");
@@ -156,15 +108,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const filePath = await getMomentsFilePath();
-    let currentMoments: Moment[] = [];
-    try {
-      const fileContent = await fs.readFile(filePath, "utf-8");
-      currentMoments = JSON.parse(fileContent);
-    } catch {
-      currentMoments = [];
-    }
-
+    const { data: currentMoments, etag } = await readCollection("moments");
     const initialLength = currentMoments.length;
     const filtered = currentMoments.filter((m) => m.id !== targetId);
 
@@ -175,7 +119,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    await fs.writeFile(ROOT_MOMENTS_PATH, JSON.stringify(filtered, null, 2), "utf-8");
+    await writeCollection("moments", filtered, etag);
 
     return NextResponse.json({
       success: true,
@@ -183,7 +127,6 @@ export async function DELETE(req: NextRequest) {
       moments: filtered,
     });
   } catch (err) {
-    console.error("Failed to delete moment:", err);
-    return NextResponse.json({ error: "Failed to delete moment" }, { status: 500 });
+    return storageError(err);
   }
 }

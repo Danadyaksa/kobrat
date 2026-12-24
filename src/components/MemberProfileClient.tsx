@@ -134,7 +134,7 @@ export default function MemberProfileClient({
         }
         if (momRes.ok) {
           const momData = await momRes.json();
-          if (isMounted && Array.isArray(momData) && momData.length > 0) {
+          if (isMounted && Array.isArray(momData)) {
             setMomentsList(momData);
           }
         }

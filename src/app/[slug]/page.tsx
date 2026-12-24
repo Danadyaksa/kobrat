@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getMembers, findMemberBySlug } from "@/data/members";
-import { getMoments } from "@/data/moments";
+import { findMemberBySlug, members } from "@/data/members";
+import { moments } from "@/data/moments";
+import { readCollection } from "@/server/storage";
 import MemberProfileClient from "@/components/MemberProfileClient";
 
 interface PageProps {
@@ -27,8 +28,8 @@ async function MemberContent({ params }: PageProps) {
   }
 
   const [allMembers, allMoments] = await Promise.all([
-    getMembers(),
-    getMoments(),
+    readCollection("members").then(result => result.data).catch(() => members),
+    readCollection("moments").then(result => result.data).catch(() => moments),
   ]);
 
   const member = findMemberBySlug(allMembers, slug);

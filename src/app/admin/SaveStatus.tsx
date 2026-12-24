@@ -22,7 +22,7 @@ export function uploadPhoto(file: File, progress: (value: number) => void): Prom
       } else if (request.status >= 200 && request.status < 300 && request.response?.success && request.response.url) {
         resolve(request.response.url);
       } else {
-        reject(new Error(`Foto gagal diunggah (HTTP ${request.status}). Periksa penyimpanan server.`));
+        reject(new Error(request.response?.error || `Foto gagal diunggah (HTTP ${request.status}). Periksa penyimpanan server.`));
       }
     };
     request.send(body);
