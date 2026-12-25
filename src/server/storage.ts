@@ -45,11 +45,27 @@ export async function readCollection<K extends Collection>(key: K): Promise<Snap
 export async function writeCollection<K extends Collection>(key: K, data: Collections[K], etag?: string) {
   const text = JSON.stringify(data, null, 2);
   if (usesBlob()) {
-    const { put } = await import("@vercel/blob");
-    await put("kobrat/data/" + key + ".json", text, {
-      access: "private", contentType: "application/json", addRandomSuffix: false,
-      ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
-    });
+    const { put, head, BlobPreconditionFailedError } = await import("@vercel/blob");
+    const pathname = "kobrat/data/" + key + ".json";
+    const options = { access: "private", contentType: "application/json", addRandomSuffix: false } as const;
+    if (!etag) {
+      await put(pathname, text, { ...options, allowOverwrite: false });
+      return;
+    }
+    // GET exposes an HTTP ETag, while Blob's write API uses the storage version.
+    const version = etag.replace(/^(?:W\/)?"([^"]+)"$/, "$1");
+    try {
+      await put(pathname, text, { ...options, ifMatch: version });
+    } catch (error) {
+      if (!(error instanceof BlobPreconditionFailedError)) throw error;
+      // Never retry against a newer snapshot. Capture the storage version BEFORE
+      // reading again so a concurrent edit still fails the conditional write.
+      const metadata = await head(pathname);
+      if (!metadata.etag || metadata.etag === version) throw error;
+      const current = await readCollection(key);
+      if (current.etag !== etag) throw error;
+      await put(pathname, text, { ...options, ifMatch: metadata.etag });
+    }
     return;
   }
   if (process.env.VERCEL) throw new Error("Missing Blob configuration");
@@ -71,7 +87,7 @@ export function storageError(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (error instanceof Error && (error.name === "BlobPreconditionFailedError" ||
       /precondition failed|etag mismatch|already exists/i.test(message))) {
-    console.warn("Storage write conflict", error.constructor.name);
+    console.warn("Storage write conflict", /already exists/i.test(message) ? "exists" : "etag");
     return NextResponse.json({ error: "Data baru saja berubah. Muat ulang sebelum mengedit lagi." }, { status: 409 });
   }
   // Never log request bodies, credentials, blob URLs or profile values.
