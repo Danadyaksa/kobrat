@@ -38,6 +38,23 @@ export async function PUT(req: NextRequest) {
     const { data, etag } = await readCollection("moments");
     let currentMoments = data;
 
+    // Zero is reserved for a new archive entry. Allocate the ID from the
+    // same version we conditionally write, without touching existing cards.
+    if (body?.id === 0) {
+      if (typeof body.title !== "string" || !body.title.trim() ||
+          typeof body.image !== "string" ||
+          !/^\/(?:api\/photos|uploads)\/[a-f0-9-]{36}\.webp$/.test(body.image)) {
+        return NextResponse.json({ error: "Pilih foto dan isi judul momen." }, { status: 400 });
+      }
+      const id = data.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+      const [created] = await sanitizeMomentsMembers([{
+        ...body, id, title: body.title.trim(), highlightSlot: null, featured: false,
+      }]);
+      const moments = [...data, created];
+      await writeCollection("moments", moments, etag);
+      return NextResponse.json({ success: true, moments }, { status: 201 });
+    }
+
     if (Array.isArray(body)) {
       // Direct array replacement
       currentMoments = body;

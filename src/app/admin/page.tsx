@@ -9,7 +9,7 @@ import { Member, getMemberSlug } from "@/data/members";
 import { Moment } from "@/data/moments";
 import ThreePixelEye from "@/components/ThreePixelEye";
 import ImageCropperModal from "@/components/ImageCropperModal";
-import { Camera, Crop } from "lucide-react";
+import { Camera, Crop, Plus } from "lucide-react";
 import MemberPass from "@/components/MemberPass";
 import { usePreviewCleanup, useSaveStatus } from "./SaveStatus";
 import AdminGate from "./AdminGate";
@@ -146,6 +146,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
   });
   const isMemberSaving = !!editingMember && save.busy;
   const isMomentSaving = !!editingMoment && save.busy;
+  const addingMoment = editingMoment?.id === 0;
   usePreviewCleanup(memberPreviewUrl);
   usePreviewCleanup(rawMemberImageToCrop, memberPreviewUrl);
   usePreviewCleanup(momentPreviewUrl);
@@ -298,6 +299,14 @@ function AdminContent({ logout }: { logout?: () => void }) {
     setMomentUploadedFile(null);
   };
 
+  const openNewMoment = () => {
+    openEditMomentModal({
+      id: 0, title: "", image: "", category: "MOMENT", year: String(new Date().getFullYear()),
+      date: "", location: "", camera: "", description: "", members: [],
+      highlightSlot: null, featured: false,
+    });
+  };
+
   const handleMomentDelete = async (momentId: number, momentTitle: string) => {
     const ok = window.confirm(
       `Apakah Anda yakin ingin menghapus moment "${momentTitle}"? Tindakan ini permanen dan foto akan dihapus dari arsip.`
@@ -363,6 +372,10 @@ function AdminContent({ logout }: { logout?: () => void }) {
   const handleMomentSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMoment || !momentDirty || save.busy) return;
+    if (!momentFormData.title.trim() || (!momentUploadedFile && !editingMoment.image)) {
+      save.failed(new Error("Pilih foto dan isi judul momen terlebih dahulu."));
+      return;
+    }
     try {
       const finalImageUrl = await save.prepare(momentUploadedFile, momentPreviewUrl || editingMoment.image);
 
@@ -414,6 +427,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
       const saveData = await saveRes.json();
       if (!saveData.success || !Array.isArray(saveData.moments)) throw new Error("Server belum mengonfirmasi penyimpanan moment.");
       setMoments(saveData.moments);
+      if (addingMoment) setMomentSearch("");
 
       showToast(`Berhasil menyimpan moment "${updatedMoment.title}"`);
       dismissMoment();
@@ -703,16 +717,23 @@ function AdminContent({ logout }: { logout?: () => void }) {
                 <ThreePixelEye size={12} />
                 <span>COLLECTIVE GALLERY CURATION</span>
               </div>
-              <h1
-                style={{ fontFamily: "var(--font-wordmark)" }}
-                className="text-[38px] md:text-[50px] leading-tight text-[#0c0c0c] lowercase tracking-tight"
-              >
-                gallery & highlights
-              </h1>
-              <p className="text-[13px] font-mono text-[#767676] mt-1 max-w-2xl">
-                Kelola 3 card highlight utama di landing page scroll dan seluruh foto
-                arsip dokumenter 35mm. Ganti foto langsung dari komputermu atau via URL.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1
+                    style={{ fontFamily: "var(--font-wordmark)" }}
+                    className="text-[38px] md:text-[50px] leading-tight text-[#0c0c0c] lowercase tracking-tight"
+                  >
+                    gallery & highlights
+                  </h1>
+                  <p className="text-[13px] font-mono text-[#626269] mt-1">
+                    Foto baru masuk ke galeri. Tiga highlight di Home tetap sama.
+                  </p>
+                </div>
+                <button type="button" onClick={openNewMoment} disabled={loadingMoments}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0c0c0c] px-5 h-11 text-white font-mono text-xs uppercase tracking-wide cursor-pointer hover:bg-[#303034] disabled:opacity-50">
+                  <Plus size={16} aria-hidden="true" /> Tambah Foto
+                </button>
+              </div>
             </div>
 
             {loadingMoments ? (
@@ -1231,13 +1252,13 @@ function AdminContent({ logout }: { logout?: () => void }) {
               <div className="shrink-0 px-6 sm:px-8 py-4 sm:py-5 border-b border-[#e5e7eb] flex items-start justify-between gap-4 bg-white">
                 <div>
                   <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.08em] text-emerald-600 font-semibold mb-1">
-                    <span>● EDIT FOTO & MOMENT ARSIP</span>
+                    <span>{addingMoment ? "● MOMEN BARU" : "● EDIT FOTO & MOMENT ARSIP"}</span>
                   </div>
                   <h2
                     style={{ fontFamily: "var(--font-wordmark)" }}
                     className="text-[28px] sm:text-[34px] leading-tight text-[#0c0c0c] lowercase"
                   >
-                    {momentFormData.title || "edit moment"}
+                    {momentFormData.title || (addingMoment ? "tambah foto" : "edit moment")}
                   </h2>
                 </div>
 
@@ -1263,7 +1284,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676]">
-                      FOTO ARSIP // LANDSCAPE (16:9 / 16:10)
+                      FOTO GALERI *
                     </label>
                     <span className="text-[9px] font-mono text-[#a1a1aa] uppercase">
                       RESOLUSI TINGGI • LANDING PAGE
@@ -1299,14 +1320,14 @@ function AdminContent({ logout }: { logout?: () => void }) {
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-[11px] font-mono text-[#a1a1aa] gap-1 p-4 text-center">
-                          <span>BELUM ADA FOTO</span>
+                          <span>Klik atau tarik foto ke sini</span>
                         </div>
                       )}
 
                       <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white">
                         <span className="text-[22px]">📷</span>
                         <span className="font-mono text-[11px] uppercase tracking-[0.06em] font-medium">
-                          GANTI FOTO INI
+                          {momentPreviewUrl ? "GANTI FOTO INI" : "PILIH FOTO"}
                         </span>
                         <span className="font-mono text-[9px] text-white/70">
                           Klik untuk upload dari komputermu
@@ -1319,7 +1340,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
                       <input
                         ref={momentFileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         onChange={handleMomentFileChange}
                         className="hidden"
                       />
@@ -1354,7 +1375,9 @@ function AdminContent({ logout }: { logout?: () => void }) {
                   </div>
                 </div>
 
-                {/* Highlight Slot Position */}
+                {addingMoment ? (
+                  <p className="text-xs text-[#52525b]">Foto ini akan tampil di galeri. Untuk menjadikannya highlight, buka Edit setelah menyimpan.</p>
+                ) : (
                 <div>
                   <label className="block text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676] mb-1.5">
                     POSISI TAMPILAN DI LANDING PAGE *
@@ -1372,7 +1395,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
                     <option value={1}>⚡ CARD 01 // HIGHLIGHT UTAMA (MUNCUL PERTAMA DI SCROLL)</option>
                     <option value={2}>⚡ CARD 02 // HIGHLIGHT KEDUA (SLIDE TENGAH DI SCROLL)</option>
                     <option value={3}>⚡ CARD 03 // HIGHLIGHT KETIGA (SLIDE TERAKHIR DI SCROLL)</option>
-                    <option value={0}>📁 ARSIP DOKUMENTER (HANYA MUNCUL DI MODAL FULL ARCHIVE)</option>
+                    <option value={0}>Galeri saja</option>
                   </select>
                   <p className="font-mono text-[9px] text-[#767676] mt-1">
                     Jika memilih Card 1, 2, atau 3, foto ini akan otomatis menjadi kartu
@@ -1380,6 +1403,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
                   </p>
                 </div>
 
+                )}
                 {/* Title & Preview */}
                 <div>
                   <label className="block text-[10px] font-mono uppercase tracking-[0.06em] text-[#767676] mb-1.5">
@@ -1560,7 +1584,7 @@ function AdminContent({ logout }: { logout?: () => void }) {
               {/* Modal Sticky Footer */}
               <div className="editorActions galleryActions">
                 {save.status}
-                {/* Delete Button */}
+                {!addingMoment && (
                 <button
                   type="button"
                   onClick={() =>
@@ -1571,8 +1595,9 @@ function AdminContent({ logout }: { logout?: () => void }) {
                 >
                   <span>Hapus</span>
                 </button>
+                )}
 
-                <div className="flex items-center gap-3">
+                <div className="ml-auto flex items-center gap-3">
                   <button
                     type="button"
                     onClick={closeEditMomentModal}
@@ -1585,13 +1610,13 @@ function AdminContent({ logout }: { logout?: () => void }) {
                   <button
                     type="submit"
                     form="edit-moment-form"
-                    disabled={!momentDirty || isMomentSaving}
+                    disabled={!momentDirty || isMomentSaving || !momentFormData.title.trim() || (addingMoment && !momentUploadedFile)}
                     className="h-[40px] px-7 rounded-lg bg-[#0c0c0c] hover:bg-[#27272a] text-white text-[11px] font-mono uppercase tracking-[0.06em] font-medium transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
                     {isMomentSaving && (
                       <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" />
                     )}
-                    <span>{isMomentSaving ? "MENYIMPAN..." : "SIMPAN MOMENT"}</span>
+                    <span>{isMomentSaving ? "MENYIMPAN..." : addingMoment ? "SIMPAN FOTO" : "SIMPAN MOMENT"}</span>
                   </button>
                 </div>
               </div>
