@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CloudUpload, TriangleAlert } from "lucide-react";
+import { preparePhoto } from "@/utils/cropImage";
 
 type Stage = "idle" | "uploading" | "saving" | "error";
 
@@ -58,7 +59,7 @@ export function useSaveStatus(dirty: boolean, cropping: boolean, cancel: () => v
     if (file) {
       setProgress(0);
       setStage("uploading");
-      url = await uploadPhoto(file, setProgress);
+      url = await uploadPhoto(await preparePhoto(file), setProgress);
     }
     setStage("saving");
     return url;

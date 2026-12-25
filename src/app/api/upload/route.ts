@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { requireAdmin, usesBlob } from "@/server/admin";
 import { storageError } from "@/server/storage";
+import sharp from "sharp";
 
 function imageFormat(bytes: Buffer) {
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return ["jpg", "image/jpeg"];
@@ -22,13 +23,26 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File) || !file.size) {
       return NextResponse.json({ error: "Pilih foto terlebih dahulu." }, { status: 400 });
     }
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const format = imageFormat(bytes);
+    const input = Buffer.from(await file.arrayBuffer());
+    const format = imageFormat(input);
     if (!format) {
       return NextResponse.json({ error: "Gunakan file JPG, PNG, atau WebP." }, { status: 415 });
     }
-    const [extension, contentType] = format;
-    const fileName = randomUUID() + "." + extension;
+    let bytes: Buffer;
+    try {
+      const image = sharp(input, { limitInputPixels: 64000000 });
+      const { width, height } = await image.metadata();
+      // Keep browser-encoded WebP intact to avoid a second lossy encode.
+      bytes = format[0] === "webp" && Math.max(width, height) <= 2400
+        ? input
+        : await image.autoOrient()
+            .resize(2400, 2400, { fit: "inside", withoutEnlargement: true })
+            .webp({ quality: 84 }).toBuffer();
+    } catch {
+      return NextResponse.json({ error: "Foto rusak atau resolusinya terlalu besar." }, { status: 422 });
+    }
+    const contentType = "image/webp";
+    const fileName = randomUUID() + ".webp";
     if (usesBlob()) {
       const { put } = await import("@vercel/blob");
       await put("kobrat/photos/" + fileName, bytes, {

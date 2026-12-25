@@ -1,4 +1,4 @@
-import { Area } from "react-easy-crop";
+import type { Area } from "react-easy-crop";
 
 const createImage = (url: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
@@ -11,10 +11,10 @@ const createImage = (url: string): Promise<HTMLImageElement> =>
 
 export async function getCroppedImg(
   imageSrc: string,
-  pixelCrop: Area,
-  outputType: string = "image/jpeg"
+  area?: Area
 ): Promise<{ blob: Blob; url: string; file: File }> {
   const image = await createImage(imageSrc);
+  const pixelCrop = area ?? { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight };
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
 
@@ -33,10 +33,6 @@ export async function getCroppedImg(
 
   canvas.width = targetWidth;
   canvas.height = targetHeight;
-
-  // Fill white background in case of transparent pngs converted to jpeg
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.drawImage(
     image,
@@ -57,14 +53,31 @@ export async function getCroppedImg(
           reject(new Error("Canvas blob generation failed"));
           return;
         }
-        const file = new File([blob], `cropped_${Date.now()}.jpg`, {
-          type: outputType,
+        // Browsers without WebP encoding return PNG. The server converts that fallback.
+        const ext = blob.type === "image/webp" ? "webp" : "png";
+        const file = new File([blob], `cropped_${Date.now()}.${ext}`, {
+          type: blob.type,
         });
         const url = URL.createObjectURL(blob);
         resolve({ blob, url, file });
       },
-      outputType,
-      0.95
+      "image/webp",
+      0.84
     );
   });
+}
+
+export async function preparePhoto(file: File): Promise<File> {
+  if (!["image/jpeg", "image/png"].includes(file.type)) return file;
+  const source = URL.createObjectURL(file);
+  try {
+    const result = await getCroppedImg(source);
+    URL.revokeObjectURL(result.url);
+    return result.file.type === "image/webp" && result.file.size < file.size ? result.file : file;
+  } catch {
+    // Let the server decode images unsupported by this browser.
+    return file;
+  } finally {
+    URL.revokeObjectURL(source);
+  }
 }
