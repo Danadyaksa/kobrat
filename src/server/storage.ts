@@ -48,7 +48,7 @@ export async function writeCollection<K extends Collection>(key: K, data: Collec
     const { put } = await import("@vercel/blob");
     await put("kobrat/data/" + key + ".json", text, {
       access: "private", contentType: "application/json", addRandomSuffix: false,
-      allowOverwrite: !!etag, ifMatch: etag,
+      ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
     });
     return;
   }
@@ -67,9 +67,17 @@ export async function serveCollection(key: Collection) {
 }
 
 export function storageError(error: unknown) {
-  if (error instanceof Error && error.name === "BlobPreconditionFailedError") {
+  // Blob SDK subclasses can share the generic Error.name.
+  const message = error instanceof Error ? error.message : "";
+  if (error instanceof Error && (error.name === "BlobPreconditionFailedError" ||
+      /precondition failed|etag mismatch|already exists/i.test(message))) {
+    console.warn("Storage write conflict", error.constructor.name);
     return NextResponse.json({ error: "Data baru saja berubah. Muat ulang sebelum mengedit lagi." }, { status: 409 });
   }
-  console.error("Storage operation failed", error instanceof Error ? error.name : "Unknown error");
+  // Never log request bodies, credentials, blob URLs or profile values.
+  const detail = message.startsWith("Vercel Blob:") || message === "Invalid storage response"
+    ? message.replace(/https?:\S+|[\w.-]{24,}|Bearer\s+\S+/gi, "[redacted]").slice(0, 220)
+    : "Storage request failed";
+  console.error("Storage operation failed", error instanceof Error ? error.constructor.name : "Unknown", detail);
   return NextResponse.json({ error: "Penyimpanan belum tersedia. Periksa koneksi Vercel Blob." }, { status: 503 });
 }
